@@ -1,0 +1,26 @@
+# https://moonrepo.dev/docs/config/workspace
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/v2/workspace.json
+$schema: 'https://moonrepo.dev/schemas/v2/workspace.json'
+
+versionConstraint: '>=2.5.3'
+
+vcs:
+  client: git
+  provider: github
+  defaultBranch: main
+  hooks:
+    # Conventional commits are the input for git-cliff, so enforce them locally.
+    commit-msg:
+      - 'if ! grep -qE "^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)(\(.+\))?!?: .+" "$1"; then echo ""; echo "ERROR: Invalid commit message format."; echo "Expected: <type>(<optional-scope>): <description>"; echo "Types: feat, fix, chore, docs, style, refactor, perf, test, build, ci, revert"; echo ""; exit 1; fi'
+  sync: true
+
+hasher:
+  optimization: performance
+telemetry: false
+pipeline:
+  cacheLifetime: 12 hours
+
+projects:
+  globs:
+    - 'apps/*'
+    - 'packages/*'

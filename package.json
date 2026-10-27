@@ -1,0 +1,17 @@
+{
+  "name": "home-buddy",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@12.9.1",
+  "scripts": {
+    "compose:up": "docker compose -f docker/compose.yaml up -d --wait",
+    "compose:down": "docker compose -f docker/compose.yaml down",
+    "compose:logs": "docker compose -f docker/compose.yaml logs -f --tail=100",
+    "db:migrate": "uv run alembic -c packages/hb-db/alembic.ini upgrade head",
+    "db:seed": "uv run python scripts/seed.py",
+    "dev": "uv run finance-bot",
+    "test": "uv run pytest",
+    "lint": "uv run ruff check . && uv run mypy apps packages",
+    "format": "uv run ruff format ."
+  }
+}

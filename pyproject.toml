@@ -1,0 +1,75 @@
+[project]
+name = "home-buddy"
+version = "0.1.0"
+description = "Household tools: the finance bot and friends"
+requires-python = ">=3.13"
+readme = "README.md"
+
+[tool.uv.workspace]
+members = ["apps/*", "packages/*"]
+
+[tool.uv.sources]
+hb-core = { workspace = true }
+hb-db = { workspace = true }
+hb-ai = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "ruff>=0.14",
+    "mypy>=1.15",
+    "pytest>=8.3",
+    "pytest-asyncio>=1.0",
+    "pytest-cov>=6.0",
+]
+
+# --- ruff ---------------------------------------------------------------------
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["apps", "packages"]
+extend-exclude = ["**/migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "ASYNC", "RUF"]
+ignore = [
+    "B008",   # FastAPI-style defaults; not used here but harmless
+    "RUF001", # ambiguous unicode in Indonesian strings ("–")
+    "RUF002",
+    "RUF003",
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["hb_core", "hb_db", "hb_ai", "finance_bot"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+# --- mypy ---------------------------------------------------------------------
+[tool.mypy]
+python_version = "3.13"
+plugins = ["pydantic.mypy"]
+
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+warn_return_any = true
+no_implicit_optional = true
+strict_equality = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Alembic's generated files are not ours to type strictly.
+module = ["alembic.*", "migrations.*"]
+ignore_errors = true
+
+# --- pytest -------------------------------------------------------------------
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["apps", "packages"]
+addopts = "-q --strict-markers"
+markers = [
+    "integration: needs a real Postgres (compose up)",
+]

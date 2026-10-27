@@ -1,0 +1,22 @@
+$schema: 'https://moonrepo.dev/schemas/v2/project.json'
+language: python
+
+tasks:
+  migrate:
+    command: 'uv run alembic -c alembic.ini upgrade head'
+    options:
+      cache: false
+  revision:
+    command: 'uv run alembic -c alembic.ini revision --autogenerate'
+    options:
+      cache: false
+  seed:
+    command: 'uv run python -m hb_db.seed'
+    options:
+      cache: false
+  test:
+    command: 'uv run pytest'
+    inputs: ['src/**/*', 'tests/**/*', 'migrations/**/*', '/pyproject.toml', '/uv.lock']
+  lint:
+    script: 'uv run ruff check . && uv run mypy src'
+    inputs: ['src/**/*', '/pyproject.toml']

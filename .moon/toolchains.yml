@@ -1,0 +1,25 @@
+# https://moonrepo.dev/docs/config/toolchains
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/v2/toolchains.json
+$schema: 'https://moonrepo.dev/schemas/v2/toolchains.json'
+
+# Python side: uv owns the workspace venv, moon only needs the interpreter.
+# `installDependencies: false` keeps moon out of `uv sync` — tasks run `uv run …` directly.
+unstable_python:
+  version: '3.14'
+  installDependencies: false
+  packageManager: 'uv'
+
+unstable_uv:
+  version: '0.8.17'
+
+node:
+  version: '24.19'
+  installDependencies: false
+
+javascript:
+  packageManager: pnpm
+  inferTasksFromScripts: true
+  syncPackageManagerField: true
+
+pnpm:
+  version: '12.9.1'

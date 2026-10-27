@@ -16,3 +16,21 @@ Format: date · step · what changed · what broke · what was decided.
 - Started this journal. Entries are written in the same commit as the step they describe.
 - Notes: `playgrounds/` itself is not a git repo, so `home-buddy/` is standalone and can be
   pushed to its own GitHub remote later.
+
+## 2026-10-27 · Step 2 · Toolchain
+
+- `moon` 2.6.2 + `pnpm` + `uv` workspace: `.moon/toolchains.yml` pins python 3.14, uv 0.8.17,
+  node 24.19, pnpm 12.9.1 (the version already on this machine — comicmark pins 11.23, but there
+  is no reason to install a second one).
+- Root `pyproject.toml` is the uv workspace (`apps/*`, `packages/*`) and holds ruff/mypy/pytest
+  config in one place. Packages `hb-core`, `hb-db`, `hb-ai` are `src/`-layout hatchling projects
+  with editable installs; `uv sync --all-packages` puts one venv at the root.
+- `package.json` scripts wrap the day-to-day commands (`compose:up`, `db:migrate`, `dev`, `test`,
+  `lint`, `format`) so a future TS app inherits the same entry points.
+- `.env.example` documents every variable the app reads (telegram, database, AI keys per
+  provider, timezone/currency, health port, QuickChart).
+- Broke: moon rejects `&&` in `command:` (`unsupported_command_syntax`) — switched the compound
+  lint tasks to `script:`. Also learned moon runs tasks with the **project** directory as cwd, so
+  task paths are relative to the package (`uv run ruff check .`), not the repo root.
+- `moon run hb-core:lint` green, `uv run ruff check .` green, `uv run mypy packages` clean.
+- Note: mypy warns that the `alembic.*` override is unused until migrations land (step 6).

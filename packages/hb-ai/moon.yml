@@ -1,0 +1,10 @@
+$schema: 'https://moonrepo.dev/schemas/v2/project.json'
+language: python
+
+tasks:
+  test:
+    command: 'uv run pytest'
+    inputs: ['src/**/*', 'tests/**/*', 'prompts/**/*', 'providers.toml', '/uv.lock']
+  lint:
+    script: 'uv run ruff check . && uv run mypy src'
+    inputs: ['src/**/*', '/pyproject.toml']
