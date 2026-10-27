@@ -1,0 +1,104 @@
+# Setting up the Telegram bot
+
+Everything below is done once. It takes about ten minutes and needs no coding.
+
+## 1. Create the bot
+
+1. Open Telegram and talk to [@BotFather](https://t.me/BotFather).
+2. Send `/newbot`.
+3. Give it a display name — e.g. `Home Buddy` — then a username that ends in `bot`, e.g.
+   `homebuddy_ayu_bot`. The username must be unique across Telegram.
+4. BotFather replies with a token that looks like `8123456789:AAH...`. **Treat it like a
+   password**: anyone with it controls your bot.
+
+If you lose the token, `/mybots` → your bot → *API Token* → *Revoke current token*.
+
+## 2. Put the token on the machine that runs the bot
+
+In the repo, on your laptop:
+
+```bash
+cp .env.example .env
+# edit .env:
+#   TELEGRAM_BOT_TOKEN=8123456789:AAH...
+```
+
+The bot refuses to start without it (`TELEGRAM_BOT_TOKEN is empty — see docs/setup-telegram.md`).
+`.env` is gitignored; never commit it and never paste the token into an issue.
+
+## 3. Know your own Telegram id
+
+The bot identifies you by a numeric id, not by your username (usernames change).
+
+1. Send anything to [@userinfobot](https://t.me/userinfobot); it replies with your `id`.
+2. Optionally put it in `.env` as `TELEGRAM_ADMIN_IDS=123456789` — with it set, only those ids may
+   create a household.
+
+## 4. Start it
+
+```bash
+moon setup
+pnpm install
+uv sync --all-packages
+moon run compose:up        # Postgres 17 on 127.0.0.1:5433
+moon run hb-db:migrate     # schema
+uv run python -m hb_db.seed   # categories (safe to re-run)
+moon run finance-bot:dev
+```
+
+The log should show `polling as @your_bot (123456789)`.
+
+No AI key yet? That is fine — the bot still records expenses from text, using the deterministic
+fallback, and tells you it did. Add a key when you want receipt photos and better parsing:
+
+```bash
+DEEPSEEK_API_KEY=...   # or GEMINI_API_KEY=, OPENAI_API_KEY=, OPENROUTER_API_KEY=
+```
+
+## 5. Create the household
+
+In Telegram, open your bot and send `/start`:
+
+1. It asks for a household name — e.g. `Rumah Ayu`.
+2. It creates the household, makes you the **owner**, creates a `Tunai` account and seeds the
+   categories.
+3. `/invite` returns a **6-digit code**, valid 24 hours and single-use.
+4. Your partner sends `/join 482913` to the same bot. If they had their own household with no
+   transactions, it is cleaned up automatically; if it already has history, the bot refuses and
+   says why.
+
+`/members` lists everyone, with roles. `Semua anggota bisa melihat dan mengoreksi catatan rumah
+ini` — that is a deliberate design choice, see `docs/adr/0002-edit-permissions.md`.
+
+## 6. Recording something
+
+- **Photo**: send a receipt as a photo (not as a file) — the bot reads amount, date, merchant,
+  line items and category, then shows a draft with **Simpan / Ubah / Kategori / Buang**. Below the
+  confidence threshold there is no one-tap save on purpose.
+- **Text**: `makan siang 45rb di sate taichan`, `bensin 100.000`, `gajian 8jt`.
+- The same photo twice is caught by its hash and reported instead of duplicated.
+
+## 7. Groups vs direct messages
+
+- **Direct message** is the normal setup: one chat per person, one shared household.
+- **A group** works too, but add the bot to the group and give it privacy mode *off*
+  (`/setprivacy` → *Disable* in BotFather) if you want it to read plain messages, not just
+  commands. In groups, commands are ` /laporan@your_bot`.
+- Do not run two copies of the bot against the same token. Telegram allows one long poller; the
+  second one gets `Conflict: terminated by other getUpdates request`.
+
+## 8. When something is wrong
+
+| Symptom | Likely cause |
+| --- | --- |
+| `Unauthorized` on startup | token is wrong or was revoked — copy it again from BotFather |
+| Bot answers nothing, log shows `Conflict` | a second poller is running (another terminal, a container, the VPS) |
+| Bot silent in a group | privacy mode is on, or it was not added to the group |
+| `Aku belum kenal kamu` for everything | the account is not a member yet: `/start` or `/join <code>` |
+| `Aku belum punya akses ke model AI` | no `*_API_KEY` in `.env`, or the key's provider is not in `packages/hb-ai/providers.toml` |
+| `Fotonya terlalu besar` | Telegram's bot download limit is 20 MB — send it as a photo, not a file |
+| `/invite` says only the owner can invite | you joined with a code; ask the owner to invite |
+| Codes rejected as expired | 24 h TTL — generate a new one with `/invite` |
+
+Logs are the fastest path: `moon run compose:logs` for the database and the bot's own stdout for
+the rest.

@@ -33,7 +33,8 @@ def check_http(url: str, *, timeout: float = 5.0) -> tuple[bool, str]:
             body = response.read().decode("utf-8", "replace")
             payload = json.loads(body) if body.strip().startswith("{") else {}
             ok = response.status == 200 and payload.get("status") == "ok"
-            return ok, f"{response.status} {payload.get('status', '?')} db={payload.get('database')}"
+            status = payload.get("status", "?")
+            return ok, f"{response.status} {status} db={payload.get('database')}"
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
         return False, f"unreachable: {exc}"
     except urllib.error.HTTPError as exc:  # 503 is a valid, informative answer
@@ -47,24 +48,29 @@ def check_database(dsn: str | None = None) -> tuple[bool, str]:
     try:
         import psycopg
 
-        with psycopg.connect(dsn.replace("+psycopg", ""), connect_timeout=5) as conn:
-            with conn.cursor() as cur:
-                cur.execute("select count(*) from information_schema.tables where table_schema = 'public'")
-                tables = int(cur.fetchone()[0])
-                cur.execute("select version from alembic_version")
-                version = cur.fetchone()
+        with (
+            psycopg.connect(dsn.replace("+psycopg", ""), connect_timeout=5) as conn,
+            conn.cursor() as cur,
+        ):
+            cur.execute(
+                "select count(*) from information_schema.tables where table_schema = 'public'"
+            )
+            tables = int(cur.fetchone()[0])
+            cur.execute("select version from alembic_version")
+            version = cur.fetchone()
         if tables < 10:
             return False, f"only {tables} tables — migrations did not run"
         return True, f"{tables} tables, alembic {version[0] if version else 'none'}"
-    except Exception as exc:  # noqa: BLE001 - any failure is a failed check
+    except Exception as exc:  # any failure is a failed check
         return False, f"{type(exc).__name__}: {exc}"
 
 
 async def probe_capabilities(providers_file: Path) -> tuple[bool, str]:
     """Ask each provider what its model actually accepts; never trust the TOML alone."""
     try:
-        from hb_ai.config import load_registry
         from openai import AsyncOpenAI
+
+        from hb_ai.config import load_registry
     except ImportError as exc:  # pragma: no cover - run inside the venv
         return False, f"import failed: {exc}"
 
@@ -98,7 +104,7 @@ async def probe_capabilities(providers_file: Path) -> tuple[bool, str]:
                 f"{name}: {provider.model} input={','.join(modalities)} "
                 f"declared_vision={provider.vision} → {flag}"
             )
-        except Exception as exc:  # noqa: BLE001 - report, do not crash
+        except Exception as exc:  # report the provider, do not crash the probe
             lines.append(f"{name}: probe failed — {type(exc).__name__}: {exc}")
             all_ok = False
         finally:
@@ -108,12 +114,16 @@ async def probe_capabilities(providers_file: Path) -> tuple[bool, str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Home Buddy health check")
-    parser.add_argument("--http", default=os.environ.get("HEALTH_URL", ""), help="health endpoint URL")
+    parser.add_argument(
+        "--http", default=os.environ.get("HEALTH_URL", ""), help="health endpoint URL"
+    )
     parser.add_argument("--db", action="store_true", help="check the database and migrations")
     parser.add_argument("--capabilities", action="store_true", help="probe AI model modalities")
     parser.add_argument(
         "--providers",
-        default=os.environ.get("AI_PROVIDERS_FILE", str(REPO_ROOT / "packages/hb-ai/providers.toml")),
+        default=os.environ.get(
+            "AI_PROVIDERS_FILE", str(REPO_ROOT / "packages/hb-ai/providers.toml")
+        ),
     )
     args = parser.parse_args(argv)
 

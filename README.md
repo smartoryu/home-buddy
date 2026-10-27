@@ -19,12 +19,30 @@ docs/                setup guides, ADRs, build journal
 | --- | --- | --- |
 | uv | 0.8.17 | Python workspace + venv |
 | python | 3.14 | pinned in `.python-version` |
-| pnpm | 11.23.0 | JS workspace (root tooling, future dashboard) |
+| pnpm | 12.9.1 | JS workspace (root tooling, future dashboard) |
 | node | 24.19 | pnpm runs on it |
 | moon | ≥ 2.5 | one task runner for both worlds |
 | docker | any | Postgres, the bot, backups |
 
 `moon setup` installs the pinned ones.
+
+## Commands the bot answers
+
+| Command | What it does |
+| --- | --- |
+| `/start`, `/help` | create the household, show the command list |
+| `/invite`, `/join <code>` | 6-digit single-use invite, or join a household |
+| `/laporan [YYYY-MM]` | monthly report: totals, category shares, members, top merchants, budgets, chart |
+| `/export [YYYY-MM]` | the month as a CSV document |
+| `/riwayat` | last transactions, each with an **Ubah** button |
+| `/undo` | void your last transaction (nothing is deleted) |
+| `/stats` | month-to-date, today, this week, average per day |
+| `/anggaran` | set / list / clear monthly limits per category |
+| `/akun` | list, add and pick accounts (cash, bank, e-wallet, credit) |
+| `/kategori`, `/anggota`, `/history` | taxonomy with spend, members, recent corrections |
+
+Send a **photo of a receipt** or a sentence like `makan siang 45rb di sate taichan` to record
+something. Nothing is written without a tap.
 
 ## Quickstart
 
@@ -44,9 +62,11 @@ The bot needs `TELEGRAM_BOT_TOKEN` and at least one AI provider key — see `.en
 ## Documentation
 
 - [`docs/setup-telegram.md`](docs/setup-telegram.md) — create the bot, get your ids, invite family.
-- [`docs/deploy-vps.md`](docs/deploy-vps.md) — deploy the app and the database to a VPS.
+- [`docs/deploy-vps.md`](docs/deploy-vps.md) — deploy the app and the database to a VPS:
+  bootstrap, secrets, first deploy, rollback, restore drill.
+- [`infra/vps.md`](infra/vps.md) — the box on one page: layout, memory budget, daily commands.
 - [`docs/journal.md`](docs/journal.md) — what was built, step by step.
-- `docs/adr/` — decisions worth remembering.
+- `docs/adr/` — decisions worth remembering (stack, edit permissions, backups).
 
 ## Licence
 

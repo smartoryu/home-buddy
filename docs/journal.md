@@ -323,3 +323,18 @@ Format: date · step · what changed · what broke · what was decided.
   `type: memory`). All workflows and compose files now parse with PyYAML.
 - Verified: both shell scripts pass `bash -n`, the prod compose validates (`docker compose config`),
   and the deploy workflow's step list renders as intended.
+
+## 2026-10-27 · Step 17 · Operator docs
+
+- `docs/setup-telegram.md`: BotFather walkthrough, token handling, finding your numeric id,
+  starting the bot with and without an AI key, the household + `/invite` + `/join` flow, group vs
+  DM behaviour (privacy mode, `/cmd@bot`), and a symptom → cause table.
+- `docs/deploy-vps.md`: prerequisites, `bootstrap.sh`, every production `.env` value with how to
+  generate it, GHCR login, first manual deploy, the exact GitHub secrets, tag-based deploys, the
+  rollback path (`skip_build` + previous tag), the **restore drill with real commands**, day-to-day
+  monitoring, and a troubleshooting table.
+- `infra/vps.md`: host layout, the memory/disk budget table, ports rationale, and daily commands.
+- README now lists the bot's commands and points at the two guides, the runbook and the ADRs; the
+  pnpm version in the requirements table was corrected to the actual pin (12.9.1).
+- All docs were written against commands that exist in `package.json`, `moon.yml` and
+  `docker/compose*.yaml`, not invented ones.
