@@ -174,7 +174,7 @@ Format: date · step · what changed · what broke · what was decided.
   renamed the bot's file to `test_settings.py`.
 - 25 bot tests: name validation, join for new/existing members, single-use and expired codes,
   history guards, membership gate, FSM passthrough, both rate limiters, settings parsing.
-  135 tests overall; ruff, format and mypy clean.
+  ruff, format and mypy clean.
 
 ## 2026-10-27 · Step 9 · Receipt photos
 
@@ -207,7 +207,7 @@ Format: date · step · what changed · what broke · what was decided.
   silently. With AI down *and* no number in the text, the reply explains both.
 - Same draft renderer and keyboard as photos — one code path, two sources.
 - 13 tests: four amount shapes, income detection, no-number cases, AI preferred, AI failure
-  falling back, and the two distinct error hints. 174 tests overall.
+  falling back, and the two distinct error hints.
 
 ## 2026-10-27 · Step 11 · Editing, attribution, undo
 
@@ -228,7 +228,7 @@ Format: date · step · what changed · what broke · what was decided.
   diubah" without "tidak dikenal" — both fixed by the tests.
 - Wrote `docs/adr/0002-edit-permissions.md`: why attribution beats permission checks here, why
   nothing is hard-deleted, and why a member with history cannot be removed.
-- 20 new tests (206 total).
+- 20 new tests in this step.
 
 ## 2026-10-27 · Step 12 · Report, chart, CSV
 
@@ -245,7 +245,6 @@ Format: date · step · what changed · what broke · what was decided.
   reports router owns that callback now.
 - 15 tests: aggregation, previous-month delta, empty month, budget overrun, chart URL shape,
   three chart-fetch failure modes, CSV header order/BOM/filename, and a two-member export.
-  221 tests overall.
 
 ## 2026-10-27 · Step 13 · Budgets, accounts, categories, stats
 
@@ -259,7 +258,7 @@ Format: date · step · what changed · what broke · what was decided.
 - `/stats` shows month-to-date, per-day average, today, this week, top category and days left;
   income is excluded from "spend" by the SQL (`sum_expenses_between`), not by the renderer.
 - Added `sum_expenses_between` to the transaction repository for arbitrary windows.
-- 14 tests (235 total), all green; ruff/format/mypy clean.
+- 14 tests in this step, all green; ruff/format/mypy clean.
 
 ## 2026-10-27 · Step 14 · Monthly scheduler
 
@@ -350,8 +349,24 @@ Format: date · step · what changed · what broke · what was decided.
 - Broke: the first version rewrote the DSN with `str.replace("/homebuddy", …)`, which also hit the
   *user* part of `postgresql://homebuddy…` and connected as `postgres`. Replaced with
   `urlsplit`/`urlunsplit` so only the path changes.
-- Result: `all checks passed` — 10/10 checks, 231 unit/integration tests, ruff + format + mypy
+- Result: `all checks passed` — 10/10 smoke checks, **215 tests** (hb-core 63, hb-db 24,
+  hb-ai 23, finance-bot 100, root 5), ruff + format + mypy
   clean, both images build.
 - Tagged `v0.1.0`. The actual deploy (`git push origin v0.1.0`) needs the repository remote and the
   VPS secrets listed in `docs/deploy-vps.md`; the pipeline itself is verified as far as it can be
   without them (compose config, workflow YAML, image build, health endpoint, smoke run).
+
+## Correction
+
+Earlier entries in this journal quoted running totals for the test suite that I counted by hand
+and got wrong. The real numbers, measured at `v0.1.0`:
+
+```
+tests/                5
+packages/hb-core     63
+packages/hb-db       24
+packages/hb-ai       23
+apps/finance-bot    100
+                    ---
+                    215
+```
