@@ -1,0 +1,113 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Matches docker/compose.yaml so tests exercise the same dialect and flags.
+  DATABASE_URL: postgresql+psycopg://homebuddy:homebuddy@127.0.0.1:5432/homebuddy
+
+jobs:
+  python:
+    name: python · lint · types · tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: homebuddy
+          POSTGRES_PASSWORD: homebuddy
+          POSTGRES_DB: homebuddy
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U homebuddy -d homebuddy"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.8.17"
+          enable-cache: true
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.19"
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Sync the uv workspace
+        run: uv sync --all-packages --frozen
+
+      - name: ruff lint
+        run: uv run ruff check .
+
+      - name: ruff format
+        run: uv run ruff format --check .
+
+      - name: mypy
+        run: uv run mypy packages
+
+      - name: migrations
+        run: uv run alembic -c packages/hb-db/alembic.ini upgrade head
+        continue-on-error: true # remove once step 6 lands the first migration
+
+      - name: pytest
+        run: uv run pytest --cov --cov-report=term-missing
+
+  image:
+    name: docker · build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The Dockerfile lands in step 15; until then this job is a no-op rather
+      # than a red pipeline.
+      - id: dockerfile
+        run: |
+          if [ -f docker/Dockerfile ]; then
+            echo "exists=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=no" >> "$GITHUB_OUTPUT"
+            echo "docker/Dockerfile not present yet — skipping build." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: docker/setup-buildx-action@v3
+        if: steps.dockerfile.outputs.exists == 'yes'
+
+      - uses: docker/build-push-action@v6
+        if: steps.dockerfile.outputs.exists == 'yes'
+        with:
+          context: .
+          file: docker/Dockerfile
+          push: false
+          tags: home-buddy/finance-bot:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  secrets:
+    name: secrets · gitleaks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

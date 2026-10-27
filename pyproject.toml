@@ -68,7 +68,8 @@ ignore_errors = true
 # --- pytest -------------------------------------------------------------------
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
-testpaths = ["apps", "packages"]
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests", "apps", "packages"]
 addopts = "-q --strict-markers"
 markers = [
     "integration: needs a real Postgres (compose up)",

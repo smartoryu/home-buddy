@@ -46,3 +46,22 @@ Format: date · step · what changed · what broke · what was decided.
   port entirely, so the database is never reachable from outside the compose network.
 - `docker compose up -d --wait` → container healthy; `show shared_buffers` = 128MB,
   `max_connections` = 20, `version()` = PostgreSQL 17.11 on Alpine.
+
+## 2026-10-27 · Step 4 · CI, images, changelog
+
+- `.github/workflows/ci.yml`: three jobs — python (ruff lint, ruff format check, mypy, alembic
+  upgrade, pytest with coverage against a **Postgres 17 service container**), docker build
+  (buildx + gha cache), and gitleaks over full history.
+- The image job checks for `docker/Dockerfile` first and skips with a summary note until the
+  Dockerfile lands in step 15 — no intentionally red pipeline in the meantime.
+- `.github/workflows/changelog.yml` + `cliff.toml`: on every push to `main`, git-cliff rewrites
+  `CHANGELOG.md` from conventional commits and commits it back as
+  `chore(changelog): update for <sha>`; the job skips that same bot commit to avoid a loop.
+- Generated the initial `CHANGELOG.md` locally, so the diff history is visible from day one.
+- Broke: `[remote.github]` in `cliff.toml` makes git-cliff fetch commit metadata from
+  `api.github.com`, which 404s before the repo exists — removed it (contributor links are not
+  worth a hard dependency on a remote).
+- Broke: pytest ran zero tests because `testpaths` only listed `apps`/`packages`; added `tests`
+  and set `asyncio_default_fixture_loop_scope = "function"` to silence the pytest-asyncio
+  deprecation. Added `tests/test_workspace.py` asserting all three packages import at 0.1.0.
+- `uv run pytest` → 1 passed; `ruff check .` clean; `mypy packages` clean.
