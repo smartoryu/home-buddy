@@ -19,6 +19,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **finance-bot:** Read receipt photos into drafts
 - **finance-bot:** Turn a sentence into a draft
 - **finance-bot:** Let any member correct anything, with attribution
+- **finance-bot:** Monthly report, chart and CSV export
 
 
 ### Infrastructure

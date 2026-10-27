@@ -480,6 +480,28 @@ async def summary(
     )
 
 
+async def sum_expenses_between(
+    session: AsyncSession,
+    household_id: UUID,
+    *,
+    start: datetime,
+    end: datetime,
+) -> int:
+    """Total spend in an arbitrary window — used by "today" and "this week" stats."""
+    result = await session.execute(
+        select(func.coalesce(func.sum(Transaction.amount_minor), 0))
+        .join(Category, Category.id == Transaction.category_id)
+        .where(
+            Transaction.household_id == household_id,
+            Transaction.status == CONFIRMED,
+            Category.kind == CategoryKind.EXPENSE,
+            Transaction.occurred_at >= start,
+            Transaction.occurred_at < end,
+        )
+    )
+    return int(result.scalar_one())
+
+
 async def budget_status(
     session: AsyncSession,
     household_id: UUID,

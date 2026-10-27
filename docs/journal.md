@@ -246,3 +246,17 @@ Format: date · step · what changed · what broke · what was decided.
 - 15 tests: aggregation, previous-month delta, empty month, budget overrun, chart URL shape,
   three chart-fetch failure modes, CSV header order/BOM/filename, and a two-member export.
   221 tests overall.
+
+## 2026-10-27 · Step 13 · Budgets, accounts, categories, stats
+
+- `/anggaran` (alias `/budget`) lists this month's limits with an ASCII progress bar and red/green
+  per row; `/anggaran makan 1,5jt` upserts, `/anggaran hapus makan` removes. Category slugs are
+  validated against the taxonomy so a typo is a message, not a silent no-op.
+- `/akun` (alias `/accounts`) lists accounts with the default marked, `tambah <nama> <jenis>`,
+  `pakai <nama>` and `arsip <nama>`; the last account cannot be archived.
+- `/kategori` shows every category **including zeros**, with this month's share and the slug to use
+  in `/anggaran` — the list doubles as documentation.
+- `/stats` shows month-to-date, per-day average, today, this week, top category and days left;
+  income is excluded from "spend" by the SQL (`sum_expenses_between`), not by the renderer.
+- Added `sum_expenses_between` to the transaction repository for arbitrary windows.
+- 14 tests (235 total), all green; ruff/format/mypy clean.
