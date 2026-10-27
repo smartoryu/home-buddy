@@ -47,22 +47,14 @@ async def report(
         await message.answer(HELP)
         return
 
-    data = await reporting.build_report(session, household, period)
-    await message.answer(reporting.render(data, household))
-
-    url = reporting.chart_url(data, household, settings.quickchart_url)
-    image = await reporting.fetch_chart(url)
-    if image is not None:
-        await bot.send_photo(
-            message.chat.id,
-            BufferedInputFile(image, filename=f"laporan-{period.key}.png"),
-            caption=f"Pengeluaran {period.label}",
-        )
-    elif url is not None:
-        await message.answer(
-            "📉 Grafiknya gagal dimuat, tapi angkanya di atas sudah lengkap. "
-            "Coba lagi nanti atau pakai /export untuk CSV."
-        )
+    await reporting.deliver(
+        bot,
+        message.chat.id,
+        household=household,
+        period=period,
+        session=session,
+        settings=settings,
+    )
 
 
 @router.callback_query(F.data == "report:now")
@@ -77,17 +69,14 @@ async def report_now(
     if household is None or not isinstance(callback.message, Message):
         return
     period = MonthPeriod.current(household.timezone)
-    data = await reporting.build_report(session, household, period)
-    await callback.message.answer(reporting.render(data, household))
-    image = await reporting.fetch_chart(
-        reporting.chart_url(data, household, settings.quickchart_url)
+    await reporting.deliver(
+        bot,
+        callback.message.chat.id,
+        household=household,
+        period=period,
+        session=session,
+        settings=settings,
     )
-    if image is not None:
-        await bot.send_photo(
-            callback.message.chat.id,
-            BufferedInputFile(image, filename=f"laporan-{period.key}.png"),
-            caption=f"Pengeluaran {period.label}",
-        )
 
 
 @router.message(Command("export"))

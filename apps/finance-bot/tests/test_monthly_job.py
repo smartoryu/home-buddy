@@ -1,0 +1,220 @@
+"""The monthly job: exactly once, catch-up after downtime, and the cron itself.
+
+Unlike the other bot tests these *commit* for real (that is the behaviour under test), so they
+run against their own truncated schema rather than the rollback-per-test fixture.
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from datetime import datetime
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import pytest
+import pytest_asyncio
+from aiogram.exceptions import TelegramAPIError
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+
+from finance_bot.config import Settings
+from finance_bot.jobs import monthly
+from finance_bot.services import reporting
+from hb_core import MonthPeriod
+from hb_db.base import create_session_factory
+from hb_db.models import ALL_TABLES
+from hb_db.repositories import drafts as drafts_repo
+from hb_db.repositories.households import bootstrap_household
+
+JAKARTA = ZoneInfo("Asia/Jakarta")
+PERIOD = MonthPeriod(2026, 10)
+FIRST_OF_NOVEMBER = datetime(2026, 11, 1, 9, 0, tzinfo=JAKARTA)
+
+TABLES = ", ".join(model.__tablename__ for model in ALL_TABLES)  # type: ignore[attr-defined]
+
+
+class FakeBot:
+    def __init__(self, *, fail: bool = False) -> None:
+        self.fail = fail
+        self.messages: list[tuple[int, str]] = []
+        self.photos: list[tuple[int, str]] = []
+        self.documents: list[tuple[int, str]] = []
+
+    async def send_message(self, chat_id: int, text: str, **_: Any) -> None:
+        if self.fail:
+            raise TelegramAPIError(method="sendMessage", message="chat not found")
+        self.messages.append((chat_id, text))
+
+    async def send_photo(self, chat_id: int, photo: Any, **kwargs: Any) -> None:
+        self.photos.append((chat_id, kwargs.get("caption", "")))
+
+    async def send_document(self, chat_id: int, document: Any, **kwargs: Any) -> None:
+        self.documents.append((chat_id, kwargs.get("caption", "")))
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def no_chart(*_: Any, **__: Any) -> None:
+        return None
+
+    monkeypatch.setattr(reporting, "fetch_chart", no_chart)
+
+
+def settings() -> Settings:
+    return Settings(telegram_bot_token="1:x", quickchart_url="https://quickchart.io/chart")
+
+
+async def _truncate(engine: AsyncEngine) -> None:
+    async with engine.begin() as conn:
+        await conn.execute(text(f"TRUNCATE {TABLES} CASCADE"))
+
+
+@pytest_asyncio.fixture
+async def job_env(engine: AsyncEngine) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+    await _truncate(engine)
+    factory = create_session_factory(engine)
+    yield factory
+    await _truncate(engine)
+
+
+async def seed_household(
+    factory: async_sessionmaker[AsyncSession], *, telegram_id: int = 555000111
+) -> tuple[Any, Any]:
+    async with factory() as session:
+        household, owner = await bootstrap_household(
+            session,
+            telegram_id=telegram_id,
+            display_name="Ayu",
+            username="ayu",
+            household_name="Rumah Ayu",
+        )
+        await session.commit()
+        return household, owner
+
+
+async def test_previous_period_handles_month_and_year_boundaries() -> None:
+    assert monthly.previous_period(FIRST_OF_NOVEMBER, "Asia/Jakarta") == MonthPeriod(2026, 10)
+    assert monthly.previous_period(
+        datetime(2027, 1, 1, 9, tzinfo=JAKARTA), "Asia/Jakarta"
+    ) == MonthPeriod(2026, 12)
+    # 16:59Z on 31 October is still October in Jakarta; one minute later it is November, and the
+    # "previous month" becomes October. The boundary is resolved locally, not in UTC.
+    assert monthly.previous_period(
+        datetime(2026, 10, 31, 16, 59, tzinfo=ZoneInfo("UTC")), "Asia/Jakarta"
+    ) == MonthPeriod(2026, 9)
+    assert monthly.previous_period(
+        datetime(2026, 10, 31, 17, 1, tzinfo=ZoneInfo("UTC")), "Asia/Jakarta"
+    ) == MonthPeriod(2026, 10)
+
+
+async def test_report_is_sent_once(job_env: async_sessionmaker[AsyncSession]) -> None:
+    _household, owner = await seed_household(job_env)
+    bot = FakeBot()
+
+    assert await monthly.run_monthly(bot, job_env, settings(), now=FIRST_OF_NOVEMBER) == 1
+    assert len(bot.messages) == 1
+    assert bot.messages[0][0] == owner.telegram_id
+    assert "Laporan bulan lalu" in bot.messages[0][1]
+
+    # Restart, double schedule or a second replica: nothing is sent twice.
+    assert await monthly.run_monthly(bot, job_env, settings(), now=FIRST_OF_NOVEMBER) == 0
+    assert len(bot.messages) == 1
+
+
+async def test_claim_survives_a_restart(job_env: async_sessionmaker[AsyncSession]) -> None:
+    household, _ = await seed_household(job_env)
+
+    await monthly.run_monthly(FakeBot(), job_env, settings(), now=FIRST_OF_NOVEMBER)
+
+    async with job_env() as session:
+        already = await drafts_repo.claim_delivery(
+            session, household_id=household.id, period=PERIOD
+        )
+    assert already is False
+
+
+async def test_a_failed_send_releases_the_claim(
+    job_env: async_sessionmaker[AsyncSession],
+) -> None:
+    _household, _owner = await seed_household(job_env)
+
+    assert (
+        await monthly.run_monthly(FakeBot(fail=True), job_env, settings(), now=FIRST_OF_NOVEMBER)
+        == 0
+    )
+
+    working = FakeBot()
+    assert await monthly.run_monthly(working, job_env, settings(), now=FIRST_OF_NOVEMBER) == 1
+    assert len(working.messages) == 1
+
+
+async def test_catch_up_only_runs_in_the_first_days(
+    job_env: async_sessionmaker[AsyncSession],
+) -> None:
+    await seed_household(job_env)
+    bot = FakeBot()
+
+    assert (
+        await monthly.catch_up(
+            bot, job_env, settings(), now=datetime(2026, 11, 2, 20, 0, tzinfo=JAKARTA)
+        )
+        == 1
+    )
+    assert len(bot.messages) == 1
+
+    # The claim stops a second catch-up, and a week later the window has closed anyway.
+    assert (
+        await monthly.catch_up(
+            bot, job_env, settings(), now=datetime(2026, 11, 2, 21, 0, tzinfo=JAKARTA)
+        )
+        == 0
+    )
+    assert (
+        await monthly.catch_up(
+            bot, job_env, settings(), now=datetime(2026, 11, 8, 9, 0, tzinfo=JAKARTA)
+        )
+        == 0
+    )
+
+
+async def test_two_households_each_get_their_own_report(
+    job_env: async_sessionmaker[AsyncSession],
+) -> None:
+    await seed_household(job_env, telegram_id=555000111)
+    await seed_household(job_env, telegram_id=555000222)
+    bot = FakeBot()
+
+    assert await monthly.run_monthly(bot, job_env, settings(), now=FIRST_OF_NOVEMBER) == 2
+    assert len(bot.messages) == 2
+    assert {chat for chat, _ in bot.messages} == {555000111, 555000222}
+
+
+async def test_household_without_an_owner_is_skipped(
+    job_env: async_sessionmaker[AsyncSession],
+) -> None:
+    from hb_db.repositories import households as households_repo
+
+    household, owner = await seed_household(job_env)
+    async with job_env() as session:
+        found = await session.get(type(owner), owner.id)
+        await households_repo.remove_member(session, found)  # type: ignore[arg-type]
+        await session.commit()
+
+    bot = FakeBot()
+    assert await monthly.run_monthly(bot, job_env, settings(), now=FIRST_OF_NOVEMBER) == 0
+    assert bot.messages == []
+    _ = household
+
+
+def test_scheduler_is_a_single_monthly_job() -> None:
+    from apscheduler.schedulers.asyncio import AsyncIOScheduler
+
+    scheduler = monthly.build_scheduler(FakeBot(), None, settings())  # type: ignore[arg-type]
+
+    assert isinstance(scheduler, AsyncIOScheduler)
+    jobs = scheduler.get_jobs()
+    assert len(jobs) == 1
+    job = jobs[0]
+    assert job.id == "monthly-report"
+    assert str(job.trigger) == "cron[day='1', hour='9', minute='0']"
+    assert "Jakarta" in str(scheduler.timezone)

@@ -12,6 +12,7 @@ import io
 import json
 import logging
 from dataclasses import dataclass, field
+from typing import Any, Protocol
 from urllib.parse import quote
 
 import httpx
@@ -31,6 +32,21 @@ from hb_db.repositories.views import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+class BotLike(Protocol):
+    """The three Telegram calls a report needs; a fake implements just these.
+
+    Signatures stay ``*args/**kwargs`` on purpose: aiogram's ``Bot`` accepts ``int | str`` chat
+    ids and a dozen optional arguments, and a narrower protocol would not accept the real thing.
+    """
+
+    async def send_message(self, *args: Any, **kwargs: Any) -> Any: ...
+
+    async def send_photo(self, *args: Any, **kwargs: Any) -> Any: ...
+
+    async def send_document(self, *args: Any, **kwargs: Any) -> Any: ...
+
 
 #: Chart palette — distinct on a phone screen, readable in both themes.
 PALETTE = (
@@ -256,6 +272,48 @@ def csv_bytes(rows: list[ExportRow]) -> bytes:
 def csv_filename(household: Household, period: MonthPeriod) -> str:
     slug = "".join(ch if ch.isalnum() else "-" for ch in household.name.lower()).strip("-")
     return f"home-buddy-{slug or 'rumah'}-{period.key}.csv"
+
+
+async def deliver(
+    bot: BotLike,
+    chat_id: int,
+    *,
+    household: Household,
+    period: MonthPeriod,
+    session: AsyncSession,
+    settings: object,
+    include_csv: bool = False,
+    header: str | None = None,
+) -> None:
+    """Send text, then chart, then (optionally) CSV.
+
+    Text first, always: a chart or an attachment failing must never hide the numbers.
+    """
+    from aiogram.types import BufferedInputFile
+
+    data = await build_report(session, household, period)
+    text = render(data, household)
+    if header:
+        text = f"<b>{header}</b>\n\n{text}"
+    await bot.send_message(chat_id, text)
+
+    base_url = str(getattr(settings, "quickchart_url", "https://quickchart.io/chart"))
+    image = await fetch_chart(chart_url(data, household, base_url))
+    if image is not None:
+        await bot.send_photo(
+            chat_id,
+            BufferedInputFile(image, filename=f"laporan-{period.key}.png"),
+            caption=f"Pengeluaran {period.label}",
+        )
+
+    if include_csv:
+        payload, filename, count = await export_bytes(session, household, period)
+        if count:
+            await bot.send_document(
+                chat_id,
+                BufferedInputFile(payload, filename=filename),
+                caption=f"📄 {count} transaksi · {period.label}",
+            )
 
 
 async def export_bytes(

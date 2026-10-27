@@ -15,6 +15,7 @@ from aiogram.types import BotCommand
 
 from finance_bot.config import Settings, get_settings
 from finance_bot.dispatcher import build_bot, build_dispatcher
+from finance_bot.jobs.monthly import build_scheduler, catch_up
 from hb_ai.config import ConfigError, load_registry
 from hb_ai.extract import router_from_registry
 from hb_ai.router import Router
@@ -59,12 +60,28 @@ async def serve(settings: Settings) -> None:
     if ai_router is None:
         logger.warning("no AI provider configured — receipts and text will need manual entry")
 
+    scheduler = None
     try:
         me = await bot.get_me()
         logger.info("polling as @%s (%s)", me.username, me.id)
         await bot.set_my_commands(COMMANDS)
+
+        scheduler = build_scheduler(bot, session_factory, settings)
+        scheduler.start()
+        logger.info("monthly report scheduled: day 1 at %02d:00 %s", 9, settings.default_timezone)
+
+        # A restart on the 1st (or the 2nd) still delivers last month's report.
+        try:
+            sent = await catch_up(bot, session_factory, settings)
+            if sent:
+                logger.info("catch-up delivered %s report(s)", sent)
+        except Exception:
+            logger.warning("catch-up failed", exc_info=True)
+
         await dispatcher.start_polling(bot, allowed_updates=dispatcher.resolve_used_update_types())
     finally:
+        if scheduler is not None:
+            scheduler.shutdown(wait=False)
         await bot.session.close()
         await engine.dispose()
 

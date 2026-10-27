@@ -1,0 +1,181 @@
+"""Monthly reports on a schedule — and exactly once.
+
+The cron fires at 09:00 in the household's timezone on the 1st. Idempotency is not a flag in
+memory: the job *claims* ``(household_id, period)`` in ``report_deliveries`` before sending, so a
+restart, a double-scheduled job or two replicas still produce one report. If sending fails the
+claim is released, and the next run within the catch-up window retries.
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import datetime
+from enum import StrEnum
+from zoneinfo import ZoneInfo
+
+from aiogram import Bot
+from aiogram.exceptions import TelegramAPIError
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from finance_bot.config import Settings
+from finance_bot.services import reporting
+from hb_core import MonthPeriod, to_local, utcnow
+from hb_db.models import Household, User
+from hb_db.repositories import drafts as drafts_repo
+
+logger = logging.getLogger(__name__)
+
+REPORT_HOUR = 9
+CATCH_UP_DAYS = 3
+
+
+class Delivery(StrEnum):
+    SENT = "sent"
+    SKIPPED = "skipped"  # another run already claimed this household/period
+    FAILED = "failed"  # claim released, retry next time
+
+
+def previous_period(now: datetime, tz_name: str) -> MonthPeriod:
+    return MonthPeriod.from_date(to_local(now, tz_name).date()).previous()
+
+
+async def households(session: AsyncSession) -> list[Household]:
+    result = await session.execute(
+        select(Household).order_by(Household.created_at)  # type: ignore[arg-type]
+    )
+    rows: list[Household] = list(result.scalars())
+    return rows
+
+
+async def owner_of(session: AsyncSession, household: Household) -> User | None:
+    # SQLModel annotates columns with their value types, so mypy reads these as plain bools.
+    result = await session.execute(
+        select(User).where(
+            User.household_id == household.id,  # type: ignore[arg-type]
+            User.role == "owner",  # type: ignore[arg-type]
+        )
+    )
+    found: User | None = result.scalars().first()
+    return found
+
+
+async def send_report(
+    bot: Bot,
+    session: AsyncSession,
+    *,
+    household: Household,
+    period: MonthPeriod,
+    settings: Settings,
+    chat_id: int | None = None,
+) -> Delivery:
+    """Send one household's report. The caller commits whatever this leaves behind."""
+    if not await drafts_repo.claim_delivery(session, household_id=household.id, period=period):
+        logger.info("report %s/%s already delivered", household.id, period.key)
+        return Delivery.SKIPPED
+
+    target = chat_id
+    if target is None:
+        owner = await owner_of(session, household)
+        if owner is None:
+            logger.warning("household %s has no owner, skipping report", household.id)
+            await drafts_repo.release_delivery(session, household_id=household.id, period=period)
+            return Delivery.FAILED
+        target = owner.telegram_id
+
+    try:
+        await reporting.deliver(
+            bot,
+            target,
+            household=household,
+            period=period,
+            session=session,
+            settings=settings,
+            include_csv=True,
+            header="📬 Laporan bulan lalu",
+        )
+    except TelegramAPIError:
+        logger.warning(
+            "could not deliver report for %s/%s, releasing the claim",
+            household.id,
+            period.key,
+            exc_info=True,
+        )
+        await drafts_repo.release_delivery(session, household_id=household.id, period=period)
+        return Delivery.FAILED
+    return Delivery.SENT
+
+
+async def run_monthly(
+    bot: Bot,
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    *,
+    now: datetime | None = None,
+    household_id: object | None = None,
+) -> int:
+    """Deliver last month's report to every household. Returns how many were sent."""
+    moment = now or utcnow()
+    sent = 0
+    async with session_factory() as session:
+        for household in await households(session):
+            if household_id is not None and household.id != household_id:
+                continue
+            period = previous_period(moment, household.timezone)
+            outcome = await send_report(
+                bot, session, household=household, period=period, settings=settings
+            )
+            if outcome is Delivery.SENT:
+                sent += 1
+            # Commit either way: a claim that was earned, or one that was released, must persist.
+            await session.commit()
+    return sent
+
+
+async def catch_up(
+    bot: Bot,
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    *,
+    now: datetime | None = None,
+) -> int:
+    """If the bot was down on the 1st, still send — but only for a few days."""
+    moment = now or utcnow()
+    sent = 0
+    async with session_factory() as session:
+        for household in await households(session):
+            local = to_local(moment, household.timezone)
+            if local.day > CATCH_UP_DAYS:
+                continue
+            period = MonthPeriod.from_date(local.date()).previous()
+            outcome = await send_report(
+                bot, session, household=household, period=period, settings=settings
+            )
+            if outcome is Delivery.SENT:
+                sent += 1
+            await session.commit()
+    return sent
+
+
+def build_scheduler(
+    bot: Bot,
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> AsyncIOScheduler:
+    scheduler = AsyncIOScheduler(timezone=ZoneInfo(settings.default_timezone))
+    scheduler.add_job(
+        run_monthly,
+        trigger="cron",
+        day=1,
+        hour=REPORT_HOUR,
+        minute=0,
+        args=[bot, session_factory, settings],
+        kwargs={"now": None},
+        id="monthly-report",
+        replace_existing=True,
+        coalesce=True,
+        max_instances=1,
+        misfire_grace_time=3600,
+    )
+    return scheduler

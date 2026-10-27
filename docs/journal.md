@@ -260,3 +260,22 @@ Format: date · step · what changed · what broke · what was decided.
   income is excluded from "spend" by the SQL (`sum_expenses_between`), not by the renderer.
 - Added `sum_expenses_between` to the transaction repository for arbitrary windows.
 - 14 tests (235 total), all green; ruff/format/mypy clean.
+
+## 2026-10-27 · Step 14 · Monthly scheduler
+
+- `jobs/monthly.py`: an APScheduler cron at **day 1, 09:00** in `Asia/Jakarta` calling
+  `run_monthly`, plus `catch_up` on startup for the case where the VPS was off on the 1st
+  (only within the first three days).
+- Idempotency is a database claim, not a memory flag: `claim_delivery` inserts
+  `(household_id, period)` and only the winner sends. A failed send **releases** the claim and is
+  committed, so the next run retries instead of silently skipping the month.
+- Facts found while testing: the claim and the release must be committed even on failure (my first
+  version released and then rolled back, which would have kept the claim — a real double-send
+  bug in reverse). `send_report` now returns `SENT | SKIPPED | FAILED` and the caller commits
+  whatever happened.
+- `reporting.deliver` was extracted so the on-demand `/laporan` and the scheduled report share one
+  sender (text → chart → optional CSV, text first so a failed image never hides the numbers).
+- Tests: the job tests commit for real (that is the behaviour under test), so they run against a
+  truncated schema instead of the rollback fixture — 7 tests covering once-only delivery, claim
+  survival across a restart, release-and-retry after a failed send, the catch-up window, two
+  households, and a household with no owner.
