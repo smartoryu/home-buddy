@@ -1,0 +1,51 @@
+# --- python ------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# --- envars ------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+compose.env
+!compose.env.example
+
+# --- node --------------------------------------------------------------------
+node_modules/
+.pnpm-store/
+pnpm-exec-summary.json
+
+# --- moon --------------------------------------------------------------------
+.moon/cache
+.moon/docker
+.moon/hooks
+
+# --- docker ------------------------------------------------------------------
+docker/data/
+backups/
+*.dump
+*.sql.gz
+
+# --- runtime -----------------------------------------------------------------
+tmp/
+*.log
+healthz.sock
+
+# --- editors / os ------------------------------------------------------------
+.DS_Store
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

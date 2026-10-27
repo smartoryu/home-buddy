@@ -1,0 +1,53 @@
+# Home Buddy
+
+A small monorepo of tools for one household. First app: a Telegram bot that records expenses
+from a receipt photo or a plain sentence, and reports the month back as text, a chart and a CSV.
+
+```
+apps/finance-bot     Telegram bot (Python, aiogram 3)
+packages/hb-core     domain models, money, time, categories
+packages/hb-db       SQLModel schema, migrations, repositories
+packages/hb-ai       OpenAI-compatible providers, capability router, prompts
+docker/              compose stacks
+infra/               VPS bootstrap, backups, monitoring
+docs/                setup guides, ADRs, build journal
+```
+
+## Requirements
+
+| Tool | Version | Why |
+| --- | --- | --- |
+| uv | 0.8.17 | Python workspace + venv |
+| python | 3.14 | pinned in `.python-version` |
+| pnpm | 11.23.0 | JS workspace (root tooling, future dashboard) |
+| node | 24.19 | pnpm runs on it |
+| moon | ≥ 2.5 | one task runner for both worlds |
+| docker | any | Postgres, the bot, backups |
+
+`moon setup` installs the pinned ones.
+
+## Quickstart
+
+```bash
+moon setup
+pnpm install
+uv sync --all-packages
+
+moon run compose:up        # Postgres 17
+moon run hb-db:migrate     # schema
+moon run finance-bot:dev   # long polling
+```
+
+The bot needs `TELEGRAM_BOT_TOKEN` and at least one AI provider key — see `.env.example` and
+[`docs/setup-telegram.md`](docs/setup-telegram.md).
+
+## Documentation
+
+- [`docs/setup-telegram.md`](docs/setup-telegram.md) — create the bot, get your ids, invite family.
+- [`docs/deploy-vps.md`](docs/deploy-vps.md) — deploy the app and the database to a VPS.
+- [`docs/journal.md`](docs/journal.md) — what was built, step by step.
+- `docs/adr/` — decisions worth remembering.
+
+## Licence
+
+Private, personal use.
