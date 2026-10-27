@@ -1,0 +1,116 @@
+# Production stack for the 1 vCPU / 1 GB / 10 GB VPS.
+#
+#   docker compose -f docker/compose.prod.yaml --env-file /srv/home-buddy/.env up -d
+#
+# Differences from the development file, and why:
+#   * Postgres publishes **no port** at all — it is reachable only on the compose network.
+#   * Passwords come from the environment; there is no default.
+#   * The bot, Gatus and the backup sidecar exist only here.
+#   * Every service has a mem_limit, because 1 GB has no room for a runaway container.
+name: home-buddy
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-homebuddy}
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+      TZ: ${DEFAULT_TIMEZONE:-Asia/Jakarta}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - max_connections=20
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - effective_cache_size=384MB
+      - -c
+      - log_min_duration_statement=500
+      - -c
+      - timezone=${DEFAULT_TIMEZONE:-Asia/Jakarta}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB:-homebuddy}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    shm_size: 128mb
+    mem_limit: 320m
+    logging: *logging
+
+  bot:
+    image: ${BOT_IMAGE:-ghcr.io/prikenang/home-buddy-finance-bot:latest}
+    # On the VPS the file sits next to this compose file (ENV_FILE=.env); in the repo it is at
+    # the root, one level up. Nothing secret is baked into the image.
+    env_file:
+      - ${ENV_FILE:-../.env}
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-homebuddy}
+      DEFAULT_TIMEZONE: ${DEFAULT_TIMEZONE:-Asia/Jakarta}
+      HEALTH_PORT: "8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 320m
+    logging: *logging
+
+  gatus:
+    image: twinproduction/gatus:v5
+    environment:
+      GATUS_CONFIG_PATH: /config/config.yaml
+      TELEGRAM_BOT_TOKEN: ${GATUS_TELEGRAM_BOT_TOKEN:-${TELEGRAM_BOT_TOKEN:-}}
+      TELEGRAM_CHAT_ID: ${GATUS_TELEGRAM_CHAT_ID:-${TELEGRAM_OWNER_CHAT_ID:-}}
+      BOT_HEALTH_URL: http://bot:8080/healthz
+    volumes:
+      - ./gatus/config.yaml:/config/config.yaml:ro
+    depends_on:
+      - bot
+    restart: unless-stopped
+    mem_limit: 96m
+    logging: *logging
+
+  backup:
+    image: ${BACKUP_IMAGE:-home-buddy/backup:latest}
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-homebuddy}
+      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:?set RESTIC_REPOSITORY in .env}
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:?set RESTIC_PASSWORD in .env}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      B2_ACCOUNT_ID: ${B2_ACCOUNT_ID:-}
+      B2_ACCOUNT_KEY: ${B2_ACCOUNT_KEY:-}
+      RESTIC_KEEP_DAILY: ${RESTIC_KEEP_DAILY:-7}
+      RESTIC_KEEP_WEEKLY: ${RESTIC_KEEP_WEEKLY:-4}
+      TZ: ${DEFAULT_TIMEZONE:-Asia/Jakarta}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - backup-tmp:/backups
+    restart: unless-stopped
+    mem_limit: 128m
+    logging: *logging
+
+volumes:
+  pgdata:
+  backup-tmp:

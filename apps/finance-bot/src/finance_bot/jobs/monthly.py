@@ -42,9 +42,7 @@ def previous_period(now: datetime, tz_name: str) -> MonthPeriod:
 
 
 async def households(session: AsyncSession) -> list[Household]:
-    result = await session.execute(
-        select(Household).order_by(Household.created_at)  # type: ignore[arg-type]
-    )
+    result = await session.execute(select(Household).order_by(Household.created_at))
     rows: list[Household] = list(result.scalars())
     return rows
 
@@ -53,8 +51,8 @@ async def owner_of(session: AsyncSession, household: Household) -> User | None:
     # SQLModel annotates columns with their value types, so mypy reads these as plain bools.
     result = await session.execute(
         select(User).where(
-            User.household_id == household.id,  # type: ignore[arg-type]
-            User.role == "owner",  # type: ignore[arg-type]
+            User.household_id == household.id,
+            User.role == "owner",
         )
     )
     found: User | None = result.scalars().first()

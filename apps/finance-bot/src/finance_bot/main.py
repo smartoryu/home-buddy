@@ -15,6 +15,7 @@ from aiogram.types import BotCommand
 
 from finance_bot.config import Settings, get_settings
 from finance_bot.dispatcher import build_bot, build_dispatcher
+from finance_bot.health import HealthServer
 from finance_bot.jobs.monthly import build_scheduler, catch_up
 from hb_ai.config import ConfigError, load_registry
 from hb_ai.extract import router_from_registry
@@ -61,6 +62,8 @@ async def serve(settings: Settings) -> None:
         logger.warning("no AI provider configured — receipts and text will need manual entry")
 
     scheduler = None
+    health = HealthServer(session_factory, port=settings.health_port)
+    await health.start()
     try:
         me = await bot.get_me()
         logger.info("polling as @%s (%s)", me.username, me.id)
@@ -82,6 +85,7 @@ async def serve(settings: Settings) -> None:
     finally:
         if scheduler is not None:
             scheduler.shutdown(wait=False)
+        await health.stop()
         await bot.session.close()
         await engine.dispose()
 

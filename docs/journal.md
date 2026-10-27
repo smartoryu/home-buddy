@@ -279,3 +279,27 @@ Format: date · step · what changed · what broke · what was decided.
   truncated schema instead of the rollback fixture — 7 tests covering once-only delivery, claim
   survival across a restart, release-and-retry after a failed send, the catch-up window, two
   households, and a household with no owner.
+
+## 2026-10-27 · Step 15 · Runtime packaging
+
+- `finance_bot/health.py`: an aiohttp endpoint on `127.0.0.1:8080` (`/healthz`, `/`) returning
+  `{status, database, uptime_seconds, version}`; 200 when `select 1` works, 503 when it does not.
+  Loopback-only on purpose — Gatus reaches it over the compose network, the internet cannot.
+- `docker/Dockerfile`: two stages (uv resolves and installs into `/app/.venv`, runtime copies it),
+  non-root uid 10001, `HEALTHCHECK` using the endpoint, no uv and no compiler in the final image.
+  Built locally: **327 MB**, imports verified inside the container.
+- `docker/compose.prod.yaml` (separate from the dev file rather than an override, because a
+  published port cannot be *removed* by merge): Postgres with **no ports**, passwords from the
+  environment with `:?` so a missing secret fails loudly, `mem_limit` on every service, log
+  rotation 10 MB × 3, bot + Gatus + backup sidecar. `docker compose config` validates clean.
+- `docker/backup.Dockerfile` + `infra/backup.sh`: Alpine restic client, nightly `pg_dump` custom
+  format, upload, `forget --prune` 7 daily / 4 weekly, dump removed on success *and* failure so a
+  bad restic config cannot fill the 10 GB disk.
+- `infra/gatus/config.yaml`: two checks (bot `/healthz` including the DB, and Postgres TCP) with
+  Telegram alerts, failure threshold 3 so a single blip does not wake anyone.
+- `scripts/healthcheck.py`: `--http` (bot + DB), `--db` (tables + alembic revision), `--capabilities`
+  (per-model `input_modalities` from the provider's `/models`, flagging drift from the TOML), with
+  a non-zero exit so a deploy can be gated on it.
+- `docs/adr/0003-backup-policy.md`: why nightly logical dumps beat PITR on this box, why receipt
+  images are not in the dump, and the restore drill.
+- 4 health tests + 4 healthcheck-script tests.

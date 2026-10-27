@@ -66,9 +66,10 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 # SQLModel annotates table classes with the *value* types (``household_id: UUID | None``), so
 # mypy reads ``Category.household_id.is_(None)`` as a call on ``UUID``. Until SQLModel ships a
-# mypy plugin, these expression-level codes are disabled for the repository layer only — the
-# modules are still fully type-checked for signatures, bodies and return types.
-module = ["hb_db.repositories.*"]
+# mypy plugin, these expression-level codes are disabled wherever raw column expressions are
+# built (repositories and the jobs/services that query directly); signatures, bodies and return
+# types are still checked everywhere.
+module = ["hb_db.repositories.*", "finance_bot.jobs.*", "finance_bot.services.*"]
 disable_error_code = ["arg-type", "union-attr", "attr-defined", "assignment", "call-overload"]
 
 # --- pytest -------------------------------------------------------------------

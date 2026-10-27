@@ -1,0 +1,48 @@
+# Gatus — health checks with Telegram alerts.
+#
+# Chosen over Uptime Kuma on purpose: this is a single Go binary at ~20-30 MB RSS, while Kuma's
+# Node runtime alone would cost ~5x that on a 1 GB box. Gatus has Telegram alerting built in.
+#
+# Endpoints that matter:
+#   * the bot's /healthz (which checks the database too, so one check covers both)
+#   * the database itself, from the monitor's side
+#
+# Everything is on the compose network; nothing here is exposed to the internet.
+
+alerting:
+  telegram:
+    token: ${TELEGRAM_BOT_TOKEN}
+    id: ${TELEGRAM_CHAT_ID}
+    # Quiet by default: only tell me when something breaks or recovers.
+    default-alert:
+      enabled: true
+      failure-threshold: 3
+      success-threshold: 2
+      send-on-resolved: true
+      description: "Home Buddy health"
+
+endpoints:
+  - name: finance-bot
+    group: home-buddy
+    url: "${BOT_HEALTH_URL}"
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].database == true"
+      - "[BODY].uptime_seconds" > 0
+    alerts:
+      - type: telegram
+
+  - name: postgres
+    group: home-buddy
+    url: "tcp://postgres:5432"
+    interval: 60s
+    conditions:
+      - "[CONNECTED] == true"
+    alerts:
+      - type: telegram
+
+storage:
+  type: memory
+  # A short window is enough: the point is "is it down now", not history.
+  path: ""

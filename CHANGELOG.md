@@ -21,6 +21,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **finance-bot:** Let any member correct anything, with attribution
 - **finance-bot:** Monthly report, chart and CSV export
 - **finance-bot:** Budgets, accounts, categories and quick stats
+- **finance-bot:** Send the monthly report exactly once
 
 
 ### Infrastructure
