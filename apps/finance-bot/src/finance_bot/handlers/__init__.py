@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from aiogram import Router
 
-from finance_bot.handlers import household
+from finance_bot.handlers import household, transactions
 
 
 def build_routers() -> list[Router]:
-    return [household.router]
+    return [household.router, transactions.router]

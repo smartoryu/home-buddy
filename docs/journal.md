@@ -175,3 +175,22 @@ Format: date · step · what changed · what broke · what was decided.
 - 25 bot tests: name validation, join for new/existing members, single-use and expired codes,
   history guards, membership gate, FSM passthrough, both rate limiters, settings parsing.
   135 tests overall; ruff, format and mypy clean.
+
+## 2026-10-27 · Step 9 · Receipt photos
+
+- `services/ledger.py`: `create_draft`, `save_draft` (with category/amount/date/account
+  overrides), `discard_draft`, `duplicate_transaction`, `month_total`, and the three renderers
+  (`draft_text`, `saved_text`, `duplicate_text`). Saving is guarded: the draft must be pending and
+  must belong to the caller, so a stale keyboard cannot double-write.
+- Photo handler: largest `PhotoSize`, 20 MB guard, download → sha256 → duplicate check →
+  `extract_receipt` → draft → one message that is edited in place (⏳ → draft → saved) so the chat
+  does not fill with scaffolding. Category, account and discard are inline; a draft below the
+  confidence gate shows **no** one-tap Save.
+- Callback data budget was the interesting constraint (64 bytes): draft ids travel as 32-char hex,
+  accounts as their index in the stable account list, so `d:acct:<id>:<n>` stays at 42 bytes.
+- Attachments are only written on save (a discarded draft should not claim a receipt hash),
+  which also makes duplicate detection mean "already in the ledger", not "already seen".
+- 17 ledger tests: payload round-trip, save + attachment + items, double-save refused, other
+  member's draft refused, category/amount/date/account overrides, discard, duplicate detection
+  (including household scoping), month total ignoring voided rows, and the review warning.
+- `report:now` is still a placeholder that says so — the real report is step 12.

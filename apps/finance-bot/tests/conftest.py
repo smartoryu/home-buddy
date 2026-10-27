@@ -49,3 +49,27 @@ async def session(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
             yield db_session
         finally:
             await db_session.rollback()
+
+
+@pytest_asyncio.fixture
+async def household(session):  # type: ignore[no-untyped-def]
+    from hb_db.repositories.households import bootstrap_household
+
+    household_row, _ = await bootstrap_household(
+        session,
+        telegram_id=555000111,
+        display_name="Ayu",
+        username="ayu",
+        household_name="Rumah Ayu",
+    )
+    return household_row
+
+
+@pytest_asyncio.fixture
+async def owner(session, household):  # type: ignore[no-untyped-def]
+    from sqlalchemy import select
+
+    from hb_db.models import User
+
+    result = await session.execute(select(User).where(User.household_id == household.id))  # type: ignore[arg-type]
+    return result.scalars().one()
