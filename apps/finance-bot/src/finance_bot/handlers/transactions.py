@@ -387,14 +387,3 @@ async def back(
             currency=household.currency,
         ),
     )
-
-
-@router.callback_query(F.data == "report:now")
-async def report_now(callback: CallbackQuery) -> None:
-    """Wired to the real service in step 12; until then it says so instead of staying silent."""
-    await callback.answer()
-    if isinstance(callback.message, Message):
-        await callback.message.answer(
-            "📊 Laporan sedang disiapkan di versi berikutnya. Untuk sekarang: "
-            "/riwayat untuk transaksi terakhir, /export untuk CSV."
-        )

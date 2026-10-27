@@ -73,3 +73,17 @@ async def owner(session, household):  # type: ignore[no-untyped-def]
 
     result = await session.execute(select(User).where(User.household_id == household.id))  # type: ignore[arg-type]
     return result.scalars().one()
+
+
+@pytest_asyncio.fixture
+async def account(session, household):  # type: ignore[no-untyped-def]
+    from sqlalchemy import select
+
+    from hb_db.models import Account
+
+    result = await session.execute(
+        select(Account).where(Account.household_id == household.id)  # type: ignore[arg-type]
+    )
+    found = result.scalars().first()
+    assert found is not None
+    return found

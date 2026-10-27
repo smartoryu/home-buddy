@@ -229,3 +229,20 @@ Format: date · step · what changed · what broke · what was decided.
 - Wrote `docs/adr/0002-edit-permissions.md`: why attribution beats permission checks here, why
   nothing is hard-deleted, and why a member with history cannot be removed.
 - 20 new tests (206 total).
+
+## 2026-10-27 · Step 12 · Report, chart, CSV
+
+- `services/reporting.py`: one `Report` dataclass (summary, previous month, categories, members,
+  merchants, budgets) with `delta_minor`/`delta_share`; `render` produces the Markdown-style
+  message (totals, delta with ▲/▼, category shares, per-member split, top merchants, budget
+  over/under in red/green); `chart_config`/`chart_url` build a QuickChart doughnut (no Chart.js or
+  Cairo in the image); `csv_bytes` writes the documented 13 columns with a UTF-8 BOM so Excel on
+  Windows opens Indonesian text correctly.
+- `/laporan [YYYY-MM]` (alias `/report`) and `/export [YYYY-MM]` resolve the period in the
+  household timezone; the report is sent as text first and the chart second, so a failed image
+  never hides the numbers. `fetch_chart` returns `None` on HTTP errors or a non-PNG body.
+- Merged the old `report:now` placeholder out of the transactions router — the real handler in the
+  reports router owns that callback now.
+- 15 tests: aggregation, previous-month delta, empty month, budget overrun, chart URL shape,
+  three chart-fetch failure modes, CSV header order/BOM/filename, and a two-member export.
+  221 tests overall.

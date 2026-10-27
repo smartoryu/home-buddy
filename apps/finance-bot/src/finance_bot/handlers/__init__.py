@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from aiogram import Router
 
-from finance_bot.handlers import editing, household, transactions
+from finance_bot.handlers import editing, household, reports, transactions
 
 
 def build_routers() -> list[Router]:
     # Household first: its FSM states must win over the free-text expense handler.
-    return [household.router, editing.router, transactions.router]
+    return [household.router, editing.router, reports.router, transactions.router]
