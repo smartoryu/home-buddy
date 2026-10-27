@@ -303,3 +303,23 @@ Format: date · step · what changed · what broke · what was decided.
 - `docs/adr/0003-backup-policy.md`: why nightly logical dumps beat PITR on this box, why receipt
   images are not in the dump, and the restore drill.
 - 4 health tests + 4 healthcheck-script tests.
+
+## 2026-10-27 · Step 16 · Infra + deploy pipeline
+
+- `infra/bootstrap.sh`: idempotent provisioning for the box — Docker CE + compose plugin, a
+  `deploy` user with the CI key, key-only SSH (`PermitRootLogin prohibit-password`), `ufw` allowing
+  only SSH, `unattended-upgrades`, `fail2ban`, **2 GB swap**, `/srv/home-buddy`, and a weekly
+  image/builder prune. Nothing that is not the product: no Caddy (long polling needs no inbound
+  HTTP), no metrics stack.
+- `.github/workflows/deploy.yml`: buildx → GHCR (`:tag` + `:latest`, amd64, gha cache) → **scp the
+  compose file and Gatus config** so infra config lives in git → `compose pull` → one-shot
+  `alembic upgrade head` container → `up -d bot` → 10× health-check retry → GitHub Release with
+  git-cliff notes. `workflow_dispatch` takes a `tag` and `skip_build`, which *is* the rollback
+  path; a `deploy-production` concurrency group prevents overlapping deploys.
+- `infra/vps.md`: the host layout, the memory/disk budget table, the daily commands and the
+  restore drill in one page.
+- Broke: Gatus YAML had `"[BODY].uptime_seconds" > 0`, which YAML parses as a folded block scalar
+  (`>`), not a comparison — quoted the whole condition. Also removed `storage.path` (invalid for
+  `type: memory`). All workflows and compose files now parse with PyYAML.
+- Verified: both shell scripts pass `bash -n`, the prod compose validates (`docker compose config`),
+  and the deploy workflow's step list renders as intended.

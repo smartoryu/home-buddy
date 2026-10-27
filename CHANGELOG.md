@@ -26,6 +26,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 
 ### Infrastructure
 - Add lint, type, test, image and secret workflows
+- Package the bot for a 1 GB box
 
 
 

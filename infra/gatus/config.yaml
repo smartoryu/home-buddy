@@ -29,7 +29,7 @@ endpoints:
     conditions:
       - "[STATUS] == 200"
       - "[BODY].database == true"
-      - "[BODY].uptime_seconds" > 0
+      - "[BODY].uptime_seconds > 0"
     alerts:
       - type: telegram
 
@@ -43,6 +43,6 @@ endpoints:
       - type: telegram
 
 storage:
+  # In memory on purpose: the point is "is it down now", not a month of history to store on a
+  # 10 GB disk. Alerts carry the timeline.
   type: memory
-  # A short window is enough: the point is "is it down now", not history.
-  path: ""
