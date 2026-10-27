@@ -6,6 +6,7 @@ requires-python = ">=3.13"
 dependencies = [
     "hb-core",
     "sqlmodel>=0.0.48",
+    "sqlalchemy[asyncio]>=2.0.36",
     "psycopg[binary,pool]>=3.3",
     "alembic>=1.20",
 ]

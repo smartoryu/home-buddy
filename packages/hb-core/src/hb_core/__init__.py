@@ -30,6 +30,7 @@ from hb_core.models import (
     TransactionStatus,
 )
 from hb_core.money import (
+    DEFAULT_CURRENCY,
     ZERO_DECIMAL_CURRENCIES,
     AmountParseError,
     format_amount,
@@ -54,6 +55,7 @@ __all__ = [
     "ALL_CATEGORIES",
     "CATEGORIES_BY_SLUG",
     "DEFAULT_CATEGORY",
+    "DEFAULT_CURRENCY",
     "DEFAULT_INCOME_CATEGORY",
     "DEFAULT_TIMEZONE",
     "EXPENSE_CATEGORIES",

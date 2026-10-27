@@ -13,6 +13,9 @@ from __future__ import annotations
 import re
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
+#: Household default. Kept next to the money rules so it cannot drift from them.
+DEFAULT_CURRENCY = "IDR"
+
 #: Currencies whose smallest unit is the unit itself (no cents in practice).
 ZERO_DECIMAL_CURRENCIES = frozenset({"IDR", "JPY", "KRW", "VND"})
 
