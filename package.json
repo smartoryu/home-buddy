@@ -12,6 +12,7 @@
     "dev": "uv run finance-bot",
     "test": "uv run pytest",
     "health": "uv run python scripts/healthcheck.py",
+    "smoke": "bash scripts/smoke.sh",
     "lint": "uv run ruff check . && uv run mypy apps packages",
     "format": "uv run ruff format ."
   }

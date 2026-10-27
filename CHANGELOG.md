@@ -11,6 +11,10 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **db:** Add the postgres 17 compose stack
 
 
+### Documentation
+- Setup guide and vps runbook
+
+
 ### Features
 - **hb-core:** Money, time and the extraction contract
 - **hb-db:** Schema, migration, repositories and seeds

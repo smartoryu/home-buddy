@@ -66,10 +66,15 @@ jobs:
 
       - name: migrations
         run: uv run alembic -c packages/hb-db/alembic.ini upgrade head
-        continue-on-error: true # remove once step 6 lands the first migration
 
       - name: pytest
         run: uv run pytest --cov --cov-report=term-missing
+
+      # The same scenario the release checklist runs by hand, against a throwaway database.
+      - name: smoke
+        run: uv run python scripts/smoke.py
+        env:
+          SMOKE_ADMIN_URL: postgresql://homebuddy:homebuddy@127.0.0.1:5432/homebuddy
 
   image:
     name: docker · build

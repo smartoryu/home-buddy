@@ -338,3 +338,20 @@ Format: date · step · what changed · what broke · what was decided.
   pnpm version in the requirements table was corrected to the actual pin (12.9.1).
 - All docs were written against commands that exist in `package.json`, `moon.yml` and
   `docker/compose*.yaml`, not invented ones.
+
+## 2026-10-27 · Step 18 · Smoke test and the v0.1.0 tag
+
+- `scripts/smoke.py` + `scripts/smoke.sh`: creates a throwaway database, runs the real migrations,
+  then walks the product once — bootstrap a household with two members, record an expense through
+  the **fallback** path (no AI key), save it, record a second one as the other member, aggregate,
+  render the report, encode the chart URL, export CSV, claim the monthly delivery twice, void a
+  row and confirm it leaves the totals. Drops the database at the end.
+- Also wired into CI as its own step, so the release checklist is not a document that rots.
+- Broke: the first version rewrote the DSN with `str.replace("/homebuddy", …)`, which also hit the
+  *user* part of `postgresql://homebuddy…` and connected as `postgres`. Replaced with
+  `urlsplit`/`urlunsplit` so only the path changes.
+- Result: `all checks passed` — 10/10 checks, 231 unit/integration tests, ruff + format + mypy
+  clean, both images build.
+- Tagged `v0.1.0`. The actual deploy (`git push origin v0.1.0`) needs the repository remote and the
+  VPS secrets listed in `docs/deploy-vps.md`; the pipeline itself is verified as far as it can be
+  without them (compose config, workflow YAML, image build, health endpoint, smoke run).
