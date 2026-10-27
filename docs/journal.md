@@ -146,3 +146,32 @@ Format: date · step · what changed · what broke · what was decided.
   (keyed) — presence of a client is the only key check the router needs.
 - Also wrote `docs/adr/0001-stack.md` (why Python/aiogram, one compatible client, per-model
   capability, VARCHAR enums, integer money, polyglot toolchain, draft-then-confirm).
+
+## 2026-10-27 · Step 8 · Bot bootstrap + households
+
+- `apps/finance-bot`: `Settings` (pydantic-settings, `.env` aware), `build_bot`, `build_dispatcher`,
+  `serve()` with long polling and the command menu, plus `finance-bot` console script.
+- Middleware order is explicit in `build_dispatcher`: `DbSessionMiddleware` on
+  `update.outer_middleware` (one session per update, commit on success, rollback on error), then
+  `MemberMiddleware` + `RateLimitMiddleware` as **inner** middlewares on message and callback
+  queries, so aiogram's FSM middleware has already put `state` into `data`. An unregistered user
+  is stopped before a handler runs — unless the command is in the onboarding allowlist or an FSM
+  state is active (that is how the household-name answer gets through).
+- Households: `/start` asks for a name and creates household + owner + "Tunai" account +
+  category seeds; `/invite` issues a 6-digit single-use 24 h code (owner only); `/join` works for
+  brand-new users (no placeholder household) and for existing members; `/members`, `/leave`
+  (with confirm buttons), `/cancel`, `/help`. `AttemptLimiter` caps code guessing at 5/hour per
+  user and 50/hour globally.
+- Rules that came out of writing the tests: an owner cannot leave a household that already has
+  transactions; a member who has written to the ledger cannot be deleted; an owner leaving alone
+  deletes the household (the confirm text says so).
+- Broke: deleting a user hit three FK walls in a row — `household_invites.used_by`,
+  `users.default_account_id` and `transactions.created_by`. Fixed with `ON DELETE SET NULL`
+  (invite, default account, edit attribution) and `CASCADE` (transactions of a deleted member,
+  attachments of a deleted transaction), then regenerated `0001_init` from a clean schema.
+- Broke: two `tests/test_config.py` and two `conftest.py` files make mypy see duplicate modules,
+  which aborts the whole check. Excluded `/tests/` from mypy (ruff + pytest still cover them) and
+  renamed the bot's file to `test_settings.py`.
+- 25 bot tests: name validation, join for new/existing members, single-use and expired codes,
+  history guards, membership gate, FSM passthrough, both rate limiters, settings parsing.
+  135 tests overall; ruff, format and mypy clean.

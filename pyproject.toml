@@ -47,7 +47,9 @@ quote-style = "double"
 # --- mypy ---------------------------------------------------------------------
 [tool.mypy]
 python_version = "3.13"
-exclude = ["^packages/hb-db/migrations/"]
+# ``conftest.py`` exists in several test roots; without packages mypy sees duplicate modules.
+# Tests are linted by ruff and executed by pytest — type-checking starts at the package boundary.
+exclude = ["^packages/hb-db/migrations/", "/tests/"]
 plugins = ["pydantic.mypy"]
 
 warn_unused_configs = true
@@ -62,16 +64,11 @@ check_untyped_defs = true
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-# Alembic's generated files are not ours to type strictly.
-module = ["alembic.*"]
-ignore_errors = true
-
-[[tool.mypy.overrides]]
 # SQLModel annotates table classes with the *value* types (``household_id: UUID | None``), so
 # mypy reads ``Category.household_id.is_(None)`` as a call on ``UUID``. Until SQLModel ships a
 # mypy plugin, these expression-level codes are disabled for the repository layer only — the
 # modules are still fully type-checked for signatures, bodies and return types.
-module = ["hb_db.repositories.*", "hb_db.seed"]
+module = ["hb_db.repositories.*"]
 disable_error_code = ["arg-type", "union-attr", "attr-defined", "assignment", "call-overload"]
 
 # --- pytest -------------------------------------------------------------------

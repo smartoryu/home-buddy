@@ -99,7 +99,9 @@ class User(SQLModel, table=True):
     role: MemberRole = Field(
         default=MemberRole.MEMBER, sa_column=Column(sa_enum(MemberRole), nullable=False)
     )
-    default_account_id: UUID | None = Field(default=None, foreign_key="accounts.id")
+    default_account_id: UUID | None = Field(
+        default=None, foreign_key="accounts.id", ondelete="SET NULL"
+    )
     created_at: datetime = Field(default_factory=utcnow, sa_column=ts_column())
 
 
@@ -120,7 +122,7 @@ class HouseholdInvite(SQLModel, table=True):
     )
     created_at: datetime = Field(default_factory=utcnow, sa_column=ts_column())
     expires_at: datetime = Field(sa_column=Column(DateTime(timezone=True), nullable=False))
-    used_by: UUID | None = Field(default=None, foreign_key="users.id")
+    used_by: UUID | None = Field(default=None, foreign_key="users.id", ondelete="SET NULL")
     used_at: datetime | None = Field(default=None, sa_column=ts_column(nullable=True))
     attempts: int = Field(default=0, sa_column=Column(Integer, nullable=False, server_default="0"))
 
@@ -179,7 +181,7 @@ class Transaction(SQLModel, table=True):
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
     household_id: UUID = Field(foreign_key="households.id", ondelete="CASCADE")
-    created_by: UUID = Field(foreign_key="users.id")
+    created_by: UUID = Field(foreign_key="users.id", ondelete="CASCADE")
     account_id: UUID = Field(foreign_key="accounts.id")
     category_id: UUID = Field(foreign_key="categories.id")
     amount_minor: int = Field(sa_column=Column(BigInteger, nullable=False))
@@ -223,7 +225,7 @@ class Attachment(SQLModel, table=True):
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
     transaction_id: UUID | None = Field(
-        default=None, foreign_key="transactions.id", ondelete="SET NULL"
+        default=None, foreign_key="transactions.id", ondelete="CASCADE"
     )
     telegram_file_id: str = Field(max_length=255)
     telegram_file_unique_id: str | None = Field(default=None, max_length=255)
@@ -242,8 +244,11 @@ class TransactionEdit(SQLModel, table=True):
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
     transaction_id: UUID = Field(foreign_key="transactions.id", ondelete="CASCADE")
-    edited_by: UUID = Field(foreign_key="users.id")
-    original_author_id: UUID = Field(foreign_key="users.id")
+    # Nullable on purpose: a member who leaves is deleted, and the audit row should outlive them.
+    edited_by: UUID | None = Field(default=None, foreign_key="users.id", ondelete="SET NULL")
+    original_author_id: UUID | None = Field(
+        default=None, foreign_key="users.id", ondelete="SET NULL"
+    )
     before: dict[str, Any] = Field(sa_column=Column(JSONB, nullable=False))
     after: dict[str, Any] = Field(sa_column=Column(JSONB, nullable=False))
     reason: str | None = Field(default=None, max_length=200)

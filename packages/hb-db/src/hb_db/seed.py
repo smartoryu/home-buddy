@@ -35,7 +35,7 @@ async def seed(*, demo: bool) -> int:
 
             if demo:
                 existing = await session.execute(
-                    select(Household).where(Household.name == DEMO_HOUSEHOLD)
+                    select(Household).where(Household.name == DEMO_HOUSEHOLD)  # type: ignore[arg-type]
                 )
                 if existing.scalar_one_or_none() is None:
                     household, owner = await bootstrap_household(

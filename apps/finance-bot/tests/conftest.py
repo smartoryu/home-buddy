@@ -1,0 +1,51 @@
+"""Database fixtures for the bot's service-level tests.
+
+Same shape as ``packages/hb-db/tests/conftest.py``: real Postgres, transaction per test, skip the
+package when no database is reachable.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import AsyncIterator
+
+import pytest
+import pytest_asyncio
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+
+from hb_db.base import (
+    DEFAULT_DATABASE_URL,
+    create_all,
+    create_engine,
+    create_session_factory,
+    drop_all,
+)
+
+TEST_DATABASE_URL = os.environ.get("DATABASE_URL") or DEFAULT_DATABASE_URL
+
+
+@pytest_asyncio.fixture(scope="session")
+async def engine() -> AsyncIterator[AsyncEngine]:
+    eng = create_engine(TEST_DATABASE_URL)
+    try:
+        async with eng.connect() as conn:
+            await conn.exec_driver_sql("select 1")
+    except Exception as exc:
+        await eng.dispose()
+        pytest.skip(f"no Postgres at {TEST_DATABASE_URL}: {exc}")
+
+    await drop_all(eng)
+    await create_all(eng)
+    yield eng
+    await drop_all(eng)
+    await eng.dispose()
+
+
+@pytest_asyncio.fixture
+async def session(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
+    factory = create_session_factory(engine)
+    async with factory() as db_session:
+        try:
+            yield db_session
+        finally:
+            await db_session.rollback()

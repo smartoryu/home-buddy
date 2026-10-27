@@ -1,0 +1,15 @@
+$schema: 'https://moonrepo.dev/schemas/v2/project.json'
+language: python
+
+tasks:
+  dev:
+    command: 'uv run finance-bot'
+    options:
+      cache: false
+      persistent: true
+  test:
+    command: 'uv run pytest'
+    inputs: ['src/**/*', 'tests/**/*', '/pyproject.toml', '/uv.lock']
+  lint:
+    script: 'uv run ruff check . && uv run mypy src'
+    inputs: ['src/**/*', '/pyproject.toml']

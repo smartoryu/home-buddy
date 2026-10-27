@@ -14,6 +14,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 ### Features
 - **hb-core:** Money, time and the extraction contract
 - **hb-db:** Schema, migration, repositories and seeds
+- **hb-ai:** Capability router over any OpenAI-compatible provider
 
 
 ### Infrastructure

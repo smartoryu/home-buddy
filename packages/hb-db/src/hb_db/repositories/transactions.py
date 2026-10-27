@@ -121,6 +121,22 @@ async def latest_for_member(
     return result.scalar_one_or_none()
 
 
+async def count_for_household(session: AsyncSession, household_id: UUID) -> int:
+    """Used before letting an owner leave: a household with history is not disposable."""
+    result = await session.execute(
+        select(func.count(Transaction.id)).where(Transaction.household_id == household_id)
+    )
+    return int(result.scalar_one())
+
+
+async def count_for_user(session: AsyncSession, user_id: UUID) -> int:
+    """Anyone who has written to the ledger cannot simply be deleted."""
+    result = await session.execute(
+        select(func.count(Transaction.id)).where(Transaction.created_by == user_id)
+    )
+    return int(result.scalar_one())
+
+
 async def list_recent(
     session: AsyncSession, household_id: UUID, *, limit: int = 10
 ) -> list[Transaction]:

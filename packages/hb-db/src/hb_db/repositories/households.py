@@ -6,7 +6,7 @@ import secrets
 from datetime import timedelta
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -158,6 +158,56 @@ async def create_invite(
             continue
         return invite
     raise InviteError("could not allocate an invite code, try again")
+
+
+async def count_members(session: AsyncSession, household_id: UUID) -> int:
+    result = await session.execute(
+        select(func.count(User.id)).where(User.household_id == household_id)
+    )
+    return int(result.scalar_one())
+
+
+async def join_as_new_member(
+    session: AsyncSession,
+    *,
+    code: str,
+    telegram_id: int,
+    display_name: str,
+    username: str | None = None,
+) -> tuple[User, Household]:
+    """Redeem a code for someone the bot has never seen, without a placeholder household.
+
+    Locks the invite first, so the same code cannot be used twice concurrently.
+    """
+    normalized = "".join(ch for ch in code if ch.isdigit())
+    result = await session.execute(
+        select(HouseholdInvite).where(HouseholdInvite.code == normalized).with_for_update()
+    )
+    invite = result.scalar_one_or_none()
+    if invite is None:
+        raise InviteError("Kode undangan tidak ditemukan.")
+    if invite.used_by is not None:
+        raise InviteError("Kode undangan ini sudah dipakai.")
+    if invite.expires_at <= utcnow():
+        raise InviteError("Kode undangan sudah kedaluwarsa. Minta kode baru ke pemilik rumah.")
+
+    user = await create_member(
+        session,
+        household_id=invite.household_id,
+        telegram_id=telegram_id,
+        display_name=display_name,
+        username=username,
+        role=invite.role,
+    )
+    invite.used_by = user.id
+    invite.used_at = utcnow()
+    session.add(invite)
+    await session.flush()
+
+    household = await session.get(Household, invite.household_id)
+    if household is None:  # pragma: no cover - cascade would have removed the invite too
+        raise InviteError("Rumah tujuan tidak ditemukan.")
+    return user, household
 
 
 async def get_invite(session: AsyncSession, code: str) -> HouseholdInvite | None:

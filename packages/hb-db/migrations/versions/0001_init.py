@@ -1,8 +1,8 @@
 """init
 
-Revision ID: 4f825a52203b
+Revision ID: b81fa2383cdb
 Revises: 
-Create Date: 2026-10-28 04:57:31.356321
+Create Date: 2026-10-28 05:09:40.509979
 """
 
 from __future__ import annotations
@@ -88,7 +88,7 @@ def upgrade() -> None:
     sa.Column('role', sa.Enum('owner', 'member', name='memberrole', native_enum=False, length=16), nullable=False),
     sa.Column('default_account_id', sa.Uuid(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.ForeignKeyConstraint(['default_account_id'], ['accounts.id'], ),
+    sa.ForeignKeyConstraint(['default_account_id'], ['accounts.id'], ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['household_id'], ['households.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id')
     )
@@ -121,7 +121,7 @@ def upgrade() -> None:
     sa.Column('used_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=True),
     sa.Column('attempts', sa.Integer(), server_default='0', nullable=False),
     sa.ForeignKeyConstraint(['household_id'], ['households.id'], ondelete='CASCADE'),
-    sa.ForeignKeyConstraint(['used_by'], ['users.id'], ),
+    sa.ForeignKeyConstraint(['used_by'], ['users.id'], ondelete='SET NULL'),
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_household_invites_code'), 'household_invites', ['code'], unique=True)
@@ -144,7 +144,7 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.ForeignKeyConstraint(['account_id'], ['accounts.id'], ),
     sa.ForeignKeyConstraint(['category_id'], ['categories.id'], ),
-    sa.ForeignKeyConstraint(['created_by'], ['users.id'], ),
+    sa.ForeignKeyConstraint(['created_by'], ['users.id'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['household_id'], ['households.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id')
     )
@@ -160,7 +160,7 @@ def upgrade() -> None:
     sa.Column('mime', sqlmodel.sql.sqltypes.AutoString(length=80), nullable=False),
     sa.Column('size_bytes', sa.Integer(), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.ForeignKeyConstraint(['transaction_id'], ['transactions.id'], ondelete='SET NULL'),
+    sa.ForeignKeyConstraint(['transaction_id'], ['transactions.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_attachments_sha256'), 'attachments', ['sha256'], unique=True)
@@ -185,14 +185,14 @@ def upgrade() -> None:
     op.create_table('transaction_edits',
     sa.Column('id', sa.Uuid(), nullable=False),
     sa.Column('transaction_id', sa.Uuid(), nullable=False),
-    sa.Column('edited_by', sa.Uuid(), nullable=False),
-    sa.Column('original_author_id', sa.Uuid(), nullable=False),
+    sa.Column('edited_by', sa.Uuid(), nullable=True),
+    sa.Column('original_author_id', sa.Uuid(), nullable=True),
     sa.Column('before', postgresql.JSONB(astext_type=sa.Text()), nullable=False),
     sa.Column('after', postgresql.JSONB(astext_type=sa.Text()), nullable=False),
     sa.Column('reason', sqlmodel.sql.sqltypes.AutoString(length=200), nullable=True),
     sa.Column('edited_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.ForeignKeyConstraint(['edited_by'], ['users.id'], ),
-    sa.ForeignKeyConstraint(['original_author_id'], ['users.id'], ),
+    sa.ForeignKeyConstraint(['edited_by'], ['users.id'], ondelete='SET NULL'),
+    sa.ForeignKeyConstraint(['original_author_id'], ['users.id'], ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['transaction_id'], ['transactions.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id')
     )
