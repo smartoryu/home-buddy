@@ -65,3 +65,24 @@ Format: date · step · what changed · what broke · what was decided.
   and set `asyncio_default_fixture_loop_scope = "function"` to silence the pytest-asyncio
   deprecation. Added `tests/test_workspace.py` asserting all three packages import at 0.1.0.
 - `uv run pytest` → 1 passed; `ruff check .` clean; `mypy packages` clean.
+
+## 2026-10-27 · Step 5 · hb-core
+
+- `hb_core.money`: `parse_amount`/`format_amount`/`split_amount`. Handles `45rb`, `45 k`,
+  `Rp 45.000,-`, `1.250.000`, `1,250,000`, `45,5rb`, `2 juta`, `$12.50`; IDR has no minor unit,
+  everything else keeps cents. Decimal + ROUND_HALF_UP, never floats
+  (`Rp 1.250.000,50` → `1_250_001`, and there is a test saying so).
+- `hb_core.time`: `MonthPeriod` (`key`, `label`, `next/previous/shift`, half-open
+  `bounds_utc()`), `parse_day_month` with a one-month future tolerance, `parse_datetime`
+  (midday default so a receipt is never logged at 00:00), `human_date` in Indonesian.
+- `hb_core.categories`: nine expense categories + two income ones, each with slug, Indonesian
+  label, emoji and keywords, plus `guess_category()` for the offline fallback. Unknown slugs
+  from a model fall back to `lain-lain` instead of raising.
+- `hb_core.models`: the extraction contract (`ExtractedTransaction`, `ExtractedItem`,
+  `DraftPayload`) with coercions for loose model output (`"Rp 45.000"` → `45000`,
+  `"12/10"` → datetime, unknown category → fallback) and `with_confidence_checks()` which
+  downgrades confidence when items do not sum to the total (0.45), the date is in the future
+  (0.40) or a multi-line receipt has a suspiciously round total (0.60). `needs_review` is the
+  gate the confirm UI reads.
+- Broke: ruff flagged `timezone.utc` (UP017) and a stray `int(round())` (RUF046) — fixed; 63
+  tests pass, ruff and mypy clean.

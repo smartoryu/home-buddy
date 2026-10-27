@@ -1,3 +1,88 @@
-"""hb-core."""
+"""hb-core: the vocabulary the whole monorepo shares.
+
+Import from here rather than from the submodules when the concern is domain-level::
+
+    from hb_core import ExtractedTransaction, MonthPeriod, format_amount
+"""
+
+from hb_core.categories import (
+    ALL_CATEGORIES,
+    CATEGORIES_BY_SLUG,
+    DEFAULT_CATEGORY,
+    DEFAULT_INCOME_CATEGORY,
+    EXPENSE_CATEGORIES,
+    INCOME_CATEGORIES,
+    Category,
+    CategoryKind,
+    categories_for,
+    get_category,
+    guess_category,
+    slug_list,
+)
+from hb_core.models import (
+    AccountKind,
+    DraftPayload,
+    DraftStatus,
+    ExtractedItem,
+    ExtractedTransaction,
+    MemberRole,
+    TransactionSource,
+    TransactionStatus,
+)
+from hb_core.money import (
+    ZERO_DECIMAL_CURRENCIES,
+    AmountParseError,
+    format_amount,
+    parse_amount,
+    parse_optional_amount,
+    split_amount,
+)
+from hb_core.time import (
+    DEFAULT_TIMEZONE,
+    MonthPeriod,
+    human_date,
+    parse_datetime,
+    parse_day_month,
+    to_local,
+    tz,
+    utcnow,
+)
 
 __version__ = "0.1.0"
+
+__all__ = [
+    "ALL_CATEGORIES",
+    "CATEGORIES_BY_SLUG",
+    "DEFAULT_CATEGORY",
+    "DEFAULT_INCOME_CATEGORY",
+    "DEFAULT_TIMEZONE",
+    "EXPENSE_CATEGORIES",
+    "INCOME_CATEGORIES",
+    "ZERO_DECIMAL_CURRENCIES",
+    "AccountKind",
+    "AmountParseError",
+    "Category",
+    "CategoryKind",
+    "DraftPayload",
+    "DraftStatus",
+    "ExtractedItem",
+    "ExtractedTransaction",
+    "MemberRole",
+    "MonthPeriod",
+    "TransactionSource",
+    "TransactionStatus",
+    "categories_for",
+    "format_amount",
+    "get_category",
+    "guess_category",
+    "human_date",
+    "parse_amount",
+    "parse_datetime",
+    "parse_day_month",
+    "parse_optional_amount",
+    "slug_list",
+    "split_amount",
+    "to_local",
+    "tz",
+    "utcnow",
+]
