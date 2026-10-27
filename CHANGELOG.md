@@ -17,6 +17,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **hb-ai:** Capability router over any OpenAI-compatible provider
 - **finance-bot:** Bootstrap the bot and household onboarding
 - **finance-bot:** Read receipt photos into drafts
+- **finance-bot:** Turn a sentence into a draft
 
 
 ### Infrastructure

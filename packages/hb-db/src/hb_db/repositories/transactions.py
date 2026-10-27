@@ -227,6 +227,19 @@ async def void_transaction(
     )
 
 
+async def recent_edits_for_household(
+    session: AsyncSession, household_id: UUID, *, limit: int = 5
+) -> list[tuple[TransactionEdit, Transaction]]:
+    result = await session.execute(
+        select(TransactionEdit, Transaction)
+        .join(Transaction, Transaction.id == TransactionEdit.transaction_id)
+        .where(Transaction.household_id == household_id)
+        .order_by(TransactionEdit.edited_at.desc())
+        .limit(limit)
+    )
+    return [(row[0], row[1]) for row in result.all()]
+
+
 async def history(session: AsyncSession, transaction_id: UUID) -> list[TransactionEdit]:
     result = await session.execute(
         select(TransactionEdit)

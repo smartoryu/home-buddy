@@ -208,3 +208,24 @@ Format: date · step · what changed · what broke · what was decided.
 - Same draft renderer and keyboard as photos — one code path, two sources.
 - 13 tests: four amount shapes, income detection, no-number cases, AI preferred, AI failure
   falling back, and the two distinct error hints. 174 tests overall.
+
+## 2026-10-27 · Step 11 · Editing, attribution, undo
+
+- `services/edits.py` + `handlers/editing.py`: draft field edits (amount/date/merchant/category)
+  through an FSM, and transaction edits reachable from `/riwayat` — every recent row has an
+  "Ubah" button, so the any-member rule is visible rather than theoretical.
+- Cross-member edits write `transaction_edits` (before/after JSONB) and message the original
+  author: "Catatanmu diubah … diubah oleh @budi: Rp 45.000 → Rp 54.000". A blocked bot is logged,
+  never fatal. `/history` lists the household's corrections.
+- `/undo` voids your own latest transaction; nothing is deleted, so a reported month keeps its
+  totals. Editing your own row does not notify you.
+- `apply_draft_field` raises confidence to 0.95 and clears stale line items when a human fixes the
+  amount — the item-sum warning is about the model, not about a confirmed number.
+- Broke: a date edited on a draft came back as `None`, because the payload round-trips through
+  JSONB and `_coerce_datetime` only knew the loose receipt formats. `datetime.fromisoformat` now
+  runs first, with a round-trip test in hb-core.
+- Broke: merchant text was not whitespace-normalised, and an unknown field said "tidak bisa
+  diubah" without "tidak dikenal" — both fixed by the tests.
+- Wrote `docs/adr/0002-edit-permissions.md`: why attribution beats permission checks here, why
+  nothing is hard-deleted, and why a member with history cannot be removed.
+- 20 new tests (206 total).

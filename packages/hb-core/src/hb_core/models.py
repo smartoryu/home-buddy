@@ -37,8 +37,15 @@ def _coerce_amount(value: Any) -> Any:
 
 def _coerce_datetime(value: Any) -> Any:
     if isinstance(value, str) and value.strip():
+        text = value.strip()
+        # A draft payload round-trips through JSONB, so an ISO string with an offset is the
+        # common case here — parse it before falling back to the looser receipt formats.
         try:
-            return parse_datetime(value)
+            return datetime.fromisoformat(text)
+        except ValueError:
+            pass
+        try:
+            return parse_datetime(text)
         except ValueError:
             return None
     return value

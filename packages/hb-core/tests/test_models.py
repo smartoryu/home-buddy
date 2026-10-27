@@ -73,3 +73,21 @@ def test_future_date_downgrades() -> None:
 def test_qty_defaults_to_one_and_never_zero() -> None:
     item = ExtractedItem.model_validate({"name": "Kopi", "qty": 0, "total_amount": 20_000})
     assert item.qty == 1
+
+
+def test_iso_strings_with_offsets_survive_a_json_round_trip() -> None:
+    """Draft payloads live in JSONB, so a datetime comes back as an ISO string."""
+    tx = ExtractedTransaction.model_validate(
+        {"amount": 1000, "occurred_at": "2026-10-12T19:30:00+07:00"}
+    )
+    assert tx.occurred_at is not None
+    assert tx.occurred_at.hour == 19
+    assert tx.occurred_at.utcoffset() is not None
+
+    round_tripped = ExtractedTransaction.model_validate(tx.model_dump(mode="json"))
+    assert round_tripped.occurred_at == tx.occurred_at
+
+    naive = ExtractedTransaction.model_validate(
+        {"amount": 1000, "occurred_at": "2026-10-12T19:30:00"}
+    )
+    assert naive.occurred_at is not None and naive.occurred_at.hour == 19
