@@ -1,0 +1,48 @@
+# Provider registry.
+#
+# Capability is declared per *model*, not per vendor: DeepSeek's `deepseek-flash` (V4.1-Flash)
+# accepts text **and** images, while `deepseek-v4-pro` is text-only. Adding a provider is a new
+# table here plus its API key in the environment — no code change.
+#
+# Keys are read from `<NAME>_API_KEY` (e.g. DEEPSEEK_API_KEY). A provider without a key is
+# skipped, so you can ship a file that lists more providers than you have keys for.
+
+[providers.deepseek]
+base_url = "https://api.deepseek.com"
+model = "deepseek-flash"
+vision = true
+json_mode = "object"
+# Extraction wants speed and a low bill; escalate to the reasoning model only if you must.
+thinking = "disabled"
+
+[providers.gemini]
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
+model = "gemini-2.5-flash"
+vision = true
+json_mode = "object"
+
+[providers.openai]
+base_url = "https://api.openai.com/v1"
+model = "gpt-5-mini"
+vision = true
+json_mode = "object"
+
+[providers.openrouter]
+base_url = "https://openrouter.ai/api/v1"
+model = "google/gemini-2.5-flash"
+vision = true
+json_mode = "object"
+
+[providers.local]
+base_url = "http://localhost:11434/v1"
+model = "qwen2.5vl:7b"
+vision = true
+json_mode = "object"
+# Local servers usually ignore auth but the OpenAI SDK insists on a value.
+api_key_env = "LOCAL_AI_API_KEY"
+
+# Routing order per capability. First capable provider with a key wins; the rest are fallbacks.
+[capabilities]
+"vision.receipt" = ["deepseek", "gemini", "openai", "openrouter", "local"]
+"text.parse" = ["deepseek", "gemini", "openai", "openrouter", "local"]
+"report.summarize" = ["deepseek", "gemini"]

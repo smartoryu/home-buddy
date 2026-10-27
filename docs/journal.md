@@ -118,3 +118,31 @@ Format: date · step · what changed · what broke · what was decided.
   and excluded the generated migration; everything else stays strictly checked.
 - 24 repository tests against real Postgres, including the Jakarta month boundary at
   2026-11-01 00:30 (= 31 Oct in UTC) and an idempotent report claim.
+
+## 2026-10-27 · Step 7 · hb-ai
+
+- `providers.toml` declares five providers with **per-model** capabilities and a routing order
+  per capability (`vision.receipt`, `text.parse`, `report.summarize`). Keys come from
+  `<NAME>_API_KEY`; a provider without a key is skipped, so the file can list more providers than
+  you own. `AI_BASE_URL_OVERRIDES` / `AI_MODEL_OVERRIDES` point any of them at a local server.
+- `OpenAICompatClient` is ~40 lines around `AsyncOpenAI(base_url=…)` with `max_retries=0` — the
+  router owns retries. DeepSeek runs with `thinking: disabled` (its default is on, and extraction
+  does not need it).
+- `Router`: per-capability chain, **one** repair turn per provider (re-sends the failed answer
+  plus the parse/validation error), empty content treated as retryable (documented DeepSeek
+  quirk), transport errors fall straight through to the next provider, and `ExtractionFailed`
+  carries every `Attempt` for the audit row.
+- `extract_receipt` / `extract_text` build versioned prompts from `prompts/*.md`
+  (`string.Template`, so the JSON example needs no brace escaping), then run
+  `with_confidence_checks()` — a receipt whose items do not add up reaches the bot already below
+  the review threshold.
+- `Runner` Protocol instead of a concrete `Router` in the extraction signatures, so tests inject
+  a stub and never touch the network.
+- Tests: 23 for hb-ai — key filtering, vision filtering, override JSON, repair turn, empty
+  content, fallback, transport error, fence stripping, prompt substitution, image payload shape,
+  and date back-fill. 110 tests total, ruff/format/mypy clean.
+- Broke: the router originally asked the registry for a keyed chain, which made injected test
+  clients fail `ConfigError`; split `Registry.names_for()` (declared order) from `Registry.chain()`
+  (keyed) — presence of a client is the only key check the router needs.
+- Also wrote `docs/adr/0001-stack.md` (why Python/aiogram, one compatible client, per-model
+  capability, VARCHAR enums, integer money, polyglot toolchain, draft-then-confirm).
