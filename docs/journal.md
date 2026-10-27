@@ -34,3 +34,15 @@ Format: date · step · what changed · what broke · what was decided.
   task paths are relative to the package (`uv run ruff check .`), not the repo root.
 - `moon run hb-core:lint` green, `uv run ruff check .` green, `uv run mypy packages` clean.
 - Note: mypy warns that the `alembic.*` override is unused until migrations land (step 6).
+
+## 2026-10-27 · Step 3 · Postgres
+
+- `docker/compose.yaml` runs `postgres:17-alpine` with a named volume, `pg_isready` healthcheck,
+  and the low-memory tuning from the plan (128 MB `shared_buffers`, 20 connections, 4 MB
+  `work_mem`, 384 MB `effective_cache_size`), `mem_limit: 320m`, log rotation 10 MB × 3.
+- Host port is **5433**, bound to `127.0.0.1`: another local project already
+  owns 5432 on this machine. `.env.example` points `DATABASE_URL` at 5433.
+- Production will reuse this file via a `compose.prod.yaml` override that removes the published
+  port entirely, so the database is never reachable from outside the compose network.
+- `docker compose up -d --wait` → container healthy; `show shared_buffers` = 128MB,
+  `max_connections` = 20, `version()` = PostgreSQL 17.11 on Alpine.

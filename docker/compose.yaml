@@ -1,0 +1,59 @@
+# Local development services for Home Buddy.
+#
+#   moon run compose:up      # start and wait for healthy
+#   moon run compose:down    # stop
+#
+# Postgres is bound to 127.0.0.1 only and on 5433 — 5432 is usually taken by
+# another local project. Production reuses this file through
+# docker/compose.prod.yaml, which drops the published port entirely.
+#
+# Sizing follows the target VPS (1 vCPU / 1 GB RAM): 128 MB shared_buffers,
+# 20 connections, 4 MB work_mem. Nothing here is allowed to grow unbounded.
+name: home-buddy
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: homebuddy
+      POSTGRES_PASSWORD: homebuddy
+      POSTGRES_DB: homebuddy
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+      TZ: Asia/Jakarta
+    command:
+      - postgres
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - max_connections=20
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - effective_cache_size=384MB
+      - -c
+      - log_min_duration_statement=500
+      - -c
+      - timezone=Asia/Jakarta
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U homebuddy -d homebuddy"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    shm_size: 128mb
+    mem_limit: 320m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  pgdata:
