@@ -16,6 +16,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **hb-db:** Schema, migration, repositories and seeds
 - **hb-ai:** Capability router over any OpenAI-compatible provider
 - **finance-bot:** Bootstrap the bot and household onboarding
+- **finance-bot:** Read receipt photos into drafts
 
 
 ### Infrastructure

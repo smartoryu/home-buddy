@@ -22,6 +22,7 @@ from finance_bot.keyboards.draft import (
     parse_draft_id,
 )
 from finance_bot.services import ledger
+from finance_bot.services import text as text_service
 from hb_ai.router import AIError, Extraction, Runner
 from hb_core import ExtractedTransaction, TransactionSource
 from hb_db.models import Draft, Household, User
@@ -132,6 +133,65 @@ async def ledger_extract(
             timezone=household.timezone,
         ),
     )
+
+
+@router.message(F.text & ~F.text.startswith("/"))
+async def chat_expense(
+    message: Message,
+    session: AsyncSession,
+    user: User | None,
+    household: Household | None,
+    ai_router: Runner | None,
+) -> None:
+    """Any plain sentence with money in it becomes a draft.
+
+    Commands are excluded, and the household router runs first, so the "nama rumah" answer is
+    already consumed by its FSM handler before this one is reached.
+    """
+    if user is None or household is None:
+        await message.answer("Ketik /start dulu ya, biar aku tahu kamu siapa. 🙂")
+        return
+
+    raw = (message.text or "").strip()
+    if len(raw) < 3:
+        await message.answer("Ceritakan pengeluarannya: <i>makan siang 45rb</i>.")
+        return
+
+    try:
+        result = await text_service.draft_from_text(
+            session,
+            user=user,
+            household=household,
+            chat_id=message.chat.id,
+            text=raw,
+            ai_router=ai_router,
+        )
+    except text_service.TextParseError as exc:
+        await message.answer(str(exc))
+        return
+
+    payload = ledger.payload_of(result.draft)
+    accounts = await ledger.account_options(session, household)
+
+    note = ""
+    if result.used_fallback:
+        note = (
+            "\n\n<i>Aku mencatat ini dari angkanya saja karena model AI tidak tersedia — "
+            "mohon cek kategori dan nominalnya.</i>"
+        )
+
+    sent = await message.answer(
+        ledger.draft_text(payload, household=household)
+        + note
+        + "\n\n<i>Simpan, ubah, atau buang?</i>",
+        reply_markup=draft_keyboard(
+            result.draft,
+            accounts=accounts,
+            needs_review=True if result.used_fallback else payload.extracted.needs_review,
+            currency=household.currency,
+        ),
+    )
+    await drafts_repo.set_draft_message(session, result.draft, sent.message_id)
 
 
 # --------------------------------------------------------------------------- callbacks

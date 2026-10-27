@@ -194,3 +194,17 @@ Format: date · step · what changed · what broke · what was decided.
   member's draft refused, category/amount/date/account overrides, discard, duplicate detection
   (including household scoping), month total ignoring voided rows, and the review warning.
 - `report:now` is still a placeholder that says so — the real report is step 12.
+
+## 2026-10-27 · Step 10 · Chat expenses
+
+- `services/text.py`: `draft_from_text` prefers the AI router and falls back to
+  `fallback_extraction`, which pulls the first plausible amount out of the sentence ("45rb",
+  "Rp 45.000", "1,5jt"), guesses the category from keywords and detects income markers
+  (gaji/bonus/THR). The fallback always sets confidence 0.45, so it can never one-tap save.
+- Handler filter is `F.text & ~F.text.startswith("/")` and the household router is included first,
+  so the "nama rumah" answer is consumed by its FSM handler and never reaches the expense parser.
+- With no AI at all, the bot still records expenses; it says so in the message instead of failing
+  silently. With AI down *and* no number in the text, the reply explains both.
+- Same draft renderer and keyboard as photos — one code path, two sources.
+- 13 tests: four amount shapes, income detection, no-number cases, AI preferred, AI failure
+  falling back, and the two distinct error hints. 174 tests overall.
