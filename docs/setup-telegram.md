@@ -76,6 +76,18 @@ ini` — that is a deliberate design choice, see `docs/adr/0002-edit-permissions
   line items and category, then shows a draft with **Simpan / Ubah / Kategori / Buang**. Below the
   confidence threshold there is no one-tap save on purpose.
 - **Text**: `makan siang 45rb di sate taichan`, `bensin 100.000`, `gajian 8jt`.
+- **A whole day at once** — start with a date, one expense per line:
+
+  ```
+  26 Oktober
+  Bubur 16rb
+  Bensin 200rb
+  Ramen hakata 159rb
+  ```
+
+  All three are saved on 26 October after one **Simpan semua** tap. `26 Okt`, `26/10`,
+  `26-10-2026` and `Tanggal 26 Oktober` all work as the heading. A line starting with `total` or
+  `jumlah` is ignored, and lines without an amount are listed as skipped instead of guessed.
 - The same photo twice is caught by its hash and reported instead of duplicated.
 
 ## 7. Groups vs direct messages

@@ -28,11 +28,13 @@ async def create_draft(
     payload: dict[str, Any],
     confidence: float,
     ttl: timedelta = DRAFT_TTL,
+    batch_id: UUID | None = None,
 ) -> Draft:
     draft = Draft(
         household_id=household_id,
         user_id=user_id,
         chat_id=chat_id,
+        batch_id=batch_id,
         payload=payload,
         confidence=confidence,
         status=DraftStatus.PENDING,
@@ -69,6 +71,14 @@ async def close_draft(session: AsyncSession, draft: Draft, status: DraftStatus) 
     session.add(draft)
     await session.flush()
     return draft
+
+
+async def list_batch(session: AsyncSession, batch_id: UUID) -> list[Draft]:
+    """Every draft of one multi-line message, in creation order."""
+    result = await session.execute(
+        select(Draft).where(Draft.batch_id == batch_id).order_by(Draft.created_at)
+    )
+    return list(result.scalars())
 
 
 async def latest_pending_draft(session: AsyncSession, user_id: UUID) -> Draft | None:

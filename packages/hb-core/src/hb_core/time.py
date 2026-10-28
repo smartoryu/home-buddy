@@ -31,6 +31,18 @@ _MONTHS_ID = (
     "Desember",
 )
 
+#: Month names as people actually type them: full, three letters, and the common misspellings.
+_MONTH_INDEX: dict[str, int] = {}
+for _index, _name in enumerate(_MONTHS_ID, start=1):
+    _MONTH_INDEX[_name.lower()] = _index
+    _MONTH_INDEX[_name.lower()[:3]] = _index
+_MONTH_INDEX.update({"agt": 8, "ags": 8, "agu": 8, "nop": 11, "peb": 2, "des": 12})
+_MONTH_INDEX["okt"] = 10
+
+_SPOKEN_PREFIX_RE = re.compile(r"^(?:tanggal|tgl\.?)\s+", re.IGNORECASE)
+_NUMERIC_DATE_RE = re.compile(r"^(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?$")
+_NAMED_DATE_RE = re.compile(r"^(\d{1,2})\s+([A-Za-z]+)(?:\s+(\d{2,4}))?$")
+
 _MONTH_PERIOD_RE = re.compile(r"^(?P<year>\d{4})[-/](?P<month>\d{1,2})$")
 _DAY_MONTH_RE = re.compile(r"^(?P<day>\d{1,2})[-/.](?P<month>\d{1,2})(?:[-/.](?P<year>\d{2,4}))?$")
 
@@ -159,6 +171,64 @@ def parse_day_month(
     if candidate > today + timedelta(days=31):
         candidate = date(today.year - 1, month, day)
     return candidate
+
+
+def _infer_year(day: int, month: int, today: date) -> date:
+    """A bare day+month means the most recent occurrence that is not far ahead."""
+    candidate = date(today.year, month, day)
+    if candidate > today + timedelta(days=31):
+        candidate = date(today.year - 1, month, day)
+    return candidate
+
+
+def parse_spoken_date(
+    text: str, *, now: datetime | None = None, tz_name: str = DEFAULT_TIMEZONE
+) -> date | None:
+    """Parse a date the way someone types a heading in a chat message.
+
+    ``26 Oktober`` · ``26 Okt`` · ``26 Oktober 2026`` · ``Tanggal 26 Oktober`` · ``26/10`` ·
+    ``26-10-2025``. Returns ``None`` when the line is not a date at all, so the caller can decide
+    to treat it as an ordinary sentence instead.
+
+    >>> parse_spoken_date("26 Oktober", now=datetime(2026, 10, 27, tzinfo=...))  # doctest: +SKIP
+    datetime.date(2026, 10, 26)
+    """
+    raw = _SPOKEN_PREFIX_RE.sub("", text.strip()).strip()
+    if not raw:
+        return None
+
+    today = (now or datetime.now(tz(tz_name))).astimezone(tz(tz_name)).date()
+
+    numeric = _NUMERIC_DATE_RE.match(raw)
+    if numeric is not None:
+        day, month = int(numeric.group(1)), int(numeric.group(2))
+        if not (1 <= day <= 31 and 1 <= month <= 12):
+            return None
+        raw_year = numeric.group(3)
+        if raw_year is not None:
+            year = int(raw_year)
+            return date(year + 2000 if year < 100 else year, month, day)
+        try:
+            return _infer_year(day, month, today)
+        except ValueError:
+            return None
+
+    named = _NAMED_DATE_RE.match(raw)
+    if named is None:
+        return None
+
+    day = int(named.group(1))
+    month_number = _MONTH_INDEX.get(named.group(2).lower())
+    if month_number is None or not 1 <= day <= 31:
+        return None
+    raw_year = named.group(3)
+    try:
+        if raw_year is not None:
+            year = int(raw_year)
+            return date(year + 2000 if year < 100 else year, month_number, day)
+        return _infer_year(day, month_number, today)
+    except ValueError:
+        return None
 
 
 def parse_datetime(

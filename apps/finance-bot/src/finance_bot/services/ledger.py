@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import hashlib
 from typing import Any
+from uuid import UUID, uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hb_core import (
+    DatedBatch,
     DraftPayload,
     DraftStatus,
     ExtractedTransaction,
@@ -36,6 +38,112 @@ class DraftError(Exception):
 
 def sha256_of(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+async def create_batch_drafts(
+    session: AsyncSession,
+    *,
+    user: User,
+    household: Household,
+    chat_id: int,
+    batch: DatedBatch,
+    source: TransactionSource = TransactionSource.TEXT,
+) -> tuple[UUID, list[Draft]]:
+    """One draft per line of a date-led message, sharing a batch id."""
+    batch_id = uuid4()
+    drafts: list[Draft] = []
+    for entry in batch.entries:
+        payload = DraftPayload(extracted=entry, source=source)
+        draft = await drafts_repo.create_draft(
+            session,
+            household_id=household.id,
+            user_id=user.id,
+            chat_id=chat_id,
+            payload=payload.model_dump(mode="json"),
+            confidence=entry.confidence,
+            batch_id=batch_id,
+        )
+        drafts.append(draft)
+    return batch_id, drafts
+
+
+async def pending_batch(
+    session: AsyncSession, batch_id: UUID, *, household: Household
+) -> list[Draft]:
+    """The still-pending drafts of a batch, scoped to the household."""
+    drafts = await drafts_repo.list_batch(session, batch_id)
+    return [
+        draft
+        for draft in drafts
+        if draft.household_id == household.id and draft.status is DraftStatus.PENDING
+    ]
+
+
+def batch_text(
+    drafts: list[Draft],
+    *,
+    household: Household,
+    skipped: tuple[str, ...] = (),
+) -> str:
+    """Render a whole batch as one message with one total."""
+    if not drafts:
+        return "Tidak ada catatan di pesan ini."
+
+    payloads = [payload_of(draft) for draft in drafts]
+    first = payloads[0].extracted
+    day = human_date(to_local(first.occurred_at, household.timezone)) if first.occurred_at else "—"
+    total = sum(payload.extracted.amount for payload in payloads)
+
+    lines = [f"📅 <b>{day}</b> · {len(payloads)} catatan", ""]
+    for payload in payloads:
+        entry = payload.extracted
+        sign = "+" if str(entry.kind) == "income" else "−"
+        amount = format_amount(entry.amount, entry.currency or household.currency)
+        label = entry.merchant or entry.category.name
+        lines.append(f"{entry.category.icon} {sign}{amount} · {label}")
+    lines += ["", f"<b>Total: {format_amount(total, household.currency)}</b>"]
+
+    if skipped:
+        lines += ["", f"<i>{len(skipped)} baris dilewati: " + ", ".join(skipped[:3]) + "</i>"]
+
+    lines += [
+        "",
+        "<i>Simpan semuanya sekaligus? Semua tercatat di tanggal yang sama.</i>",
+    ]
+    return "\n".join(lines)
+
+
+async def save_batch(
+    session: AsyncSession,
+    *,
+    drafts: list[Draft],
+    user: User,
+    household: Household,
+) -> tuple[list[TransactionView], list[str]]:
+    """Save every draft in the batch; one failure does not roll back the others."""
+    saved: list[TransactionView] = []
+    problems: list[str] = []
+    for draft in drafts:
+        try:
+            saved.append(await save_draft(session, draft=draft, user=user, household=household))
+        except DraftError as exc:
+            problems.append(f"{draft.id.hex[:6]}: {exc}")
+    return saved, problems
+
+
+async def discard_batch(session: AsyncSession, *, drafts: list[Draft], user: User) -> int:
+    discarded = 0
+    for draft in drafts:
+        try:
+            await discard_draft(session, draft=draft, user=user)
+            discarded += 1
+        except DraftError:
+            continue
+    return discarded
+
+
+def batch_total(drafts: list[Draft]) -> int:
+    return sum(payload_of(draft).extracted.amount for draft in drafts)
 
 
 async def create_draft(

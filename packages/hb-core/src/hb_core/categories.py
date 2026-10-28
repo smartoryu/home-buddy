@@ -7,6 +7,7 @@ is asked to return so a model change never rewrites the ledger's vocabulary.
 
 from __future__ import annotations
 
+import re
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict
@@ -64,6 +65,20 @@ EXPENSE_CATEGORIES: tuple[Category, ...] = (
             "siang",
             "malam",
             "jajan",
+            "bubur",
+            "ramen",
+            "soto",
+            "siomay",
+            "dimsum",
+            "roti",
+            "kue",
+            "donat",
+            "gorengan",
+            "camilan",
+            "jus",
+            "susu",
+            "teh",
+            "es",
         ),
     ),
     Category(
@@ -228,7 +243,7 @@ INCOME_CATEGORIES: tuple[Category, ...] = (
         name="Gaji",
         kind=CategoryKind.INCOME,
         icon="💰",
-        keywords=("gaji", "salary", "upah", "honor", "bonus", "thr"),
+        keywords=("gaji", "gajian", "salary", "upah", "honor", "bonus", "thr", "fee"),
     ),
     Category(
         slug="pemasukan-lain",
@@ -262,22 +277,22 @@ def categories_for(kind: CategoryKind) -> tuple[Category, ...]:
 
 
 def guess_category(text: str, *, kind: CategoryKind = CategoryKind.EXPENSE) -> Category:
-    """Cheap keyword guess — used for the fallback path and as a hint to the model."""
-    haystack = f" {text.lower()} "
+    """Cheap keyword guess — used for the fallback path and as a hint to the model.
+
+    Keywords match on word boundaries, not substrings: "es" must catch "es teh" without also
+    matching "pesan", and that is what makes short keywords safe to keep in the taxonomy.
+    """
+    haystack = text.lower()
     best: Category | None = None
     best_hits = 0
     for category in categories_for(kind):
         hits = sum(
-            1 for keyword in category.keywords if f" {keyword} " in haystack or keyword in haystack
+            1 for keyword in category.keywords if re.search(rf"\b{re.escape(keyword)}\b", haystack)
         )
         if hits > best_hits:
             best, best_hits = category, hits
-    return (
-        best
-        or CATEGORIES_BY_SLUG[
-            DEFAULT_CATEGORY if kind is CategoryKind.EXPENSE else DEFAULT_INCOME_CATEGORY
-        ]
-    )
+    default = DEFAULT_CATEGORY if kind is CategoryKind.EXPENSE else DEFAULT_INCOME_CATEGORY
+    return best or CATEGORIES_BY_SLUG[default]
 
 
 def slug_list(kind: CategoryKind | None = None) -> list[str]:

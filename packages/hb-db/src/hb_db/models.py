@@ -269,6 +269,8 @@ class Draft(SQLModel, table=True):
     user_id: UUID = Field(foreign_key="users.id", ondelete="CASCADE")
     chat_id: int = Field(sa_column=Column(BigInteger, nullable=False))
     message_id: int | None = Field(default=None, sa_column=Column(BigInteger, nullable=True))
+    #: Drafts created from one multi-line message share a batch id, so "save all" is one action.
+    batch_id: UUID | None = Field(default=None, index=True)
     payload: dict[str, Any] = Field(sa_column=Column(JSONB, nullable=False))
     confidence: float = Field(default=0.5, sa_column=Column(Float, nullable=False))
     status: DraftStatus = Field(

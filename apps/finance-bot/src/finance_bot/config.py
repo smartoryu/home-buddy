@@ -51,6 +51,13 @@ class Settings(BaseSettings):
 
     max_receipt_bytes: int = Field(default=20 * 1024 * 1024, gt=0)
 
+    @field_validator("ai_providers_file")
+    @classmethod
+    def _resolve_provider_file(cls, value: str) -> str:
+        """A relative path in `.env` means "relative to the repo", not to the current directory."""
+        path = Path(value)
+        return str(path if path.is_absolute() else REPO_ROOT / path)
+
     @field_validator("telegram_bot_token")
     @classmethod
     def _token_present(cls, value: str) -> str:

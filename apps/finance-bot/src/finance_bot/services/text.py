@@ -22,6 +22,7 @@ from hb_core import (
     DEFAULT_TIMEZONE,
     AmountParseError,
     CategoryKind,
+    DatedBatch,
     ExtractedTransaction,
     TransactionSource,
     guess_category,
@@ -54,6 +55,24 @@ class TextDraft:
     draft: Draft
     extraction: Extraction[ExtractedTransaction] | None
     used_fallback: bool
+
+
+def detect_batch(
+    text: str, *, household: Household, now: datetime | None = None
+) -> DatedBatch | None:
+    """A message that starts with a date and lists one expense per line.
+
+    Deterministic and model-free on purpose: the user already did the hard work of splitting the
+    lines, and reading their own numbers cannot hallucinate an amount.
+    """
+    from hb_core.batch import parse_dated_batch
+
+    return parse_dated_batch(
+        text,
+        now=now,
+        tz_name=household.timezone,
+        currency=household.currency,
+    )
 
 
 def fallback_extraction(

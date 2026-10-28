@@ -370,3 +370,30 @@ apps/finance-bot    100
                     ---
                     215
 ```
+
+## 2026-10-28 · Rule: date-led multi-line messages
+
+- New rule, straight from the user: a message that starts with a date and lists one thing per
+  line becomes one transaction per line, all on that date.
+- `hb_core.batch`: `parse_dated_batch()` returns `None` unless the shape is exactly "heading +
+  at least two entries", so ordinary multi-line chatter still goes down the normal path.
+  Headings accept `26 Oktober`, `26 Okt`, `26 Oktober 2026`, `Tanggal 26 Oktober`, `26/10`,
+  `26-10-2026`; a missing year uses the "not far in the future" rule already used for receipts.
+- `find_amount()` takes the **last unmistakable** amount in a line, where unmistakable means a
+  scale suffix, a separator or 4+ digits. That is what makes `2 porsi sate 45rb` → 45.000 and
+  `2 porsi` → nothing, instead of two rupiah.
+- Merchants lose bullets, numbering, quantities (`2 porsi`) and filler (`di`, `beli`); summary
+  lines (`total`, `jumlah`, `subtotal`, `catatan`) are skipped and reported.
+- No AI involved on this path: the numbers come from the user's own text, so it cannot hallucinate
+  and it works with no key.
+- `drafts.batch_id` (migration `0002`) groups the drafts, so the chat gets **one** message with one
+  `Simpan semua` / `Buang` decision instead of five keyboards. Saving is per-draft and idempotent —
+  a stale button cannot double-write.
+- Two side effects worth noting: `guess_category` now matches keywords on **word boundaries**
+  (`es teh` → makan, `pesan` → not makan), which made short keywords like `es`/`teh` safe to add;
+  and `hb-core` got `bubur`, `ramen`, `soto`, `dimsum`, `jus` and friends so a batch line lands in
+  the right category.
+- Also fixed while here: a relative `AI_PROVIDERS_FILE` in `.env` now resolves against the repo
+  root instead of the current directory (it broke a settings test once a real `.env` existed).
+- Tests: 39 for the parser, 12 for the batch flow, plus a smoke stage — 3 rows on 2026-10-26 and
+  the month total of 475.000 with the earlier entries.

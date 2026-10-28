@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from finance_bot.config import Settings
 from finance_bot.keyboards.draft import (
     account_keyboard,
+    batch_keyboard,
     category_keyboard,
     draft_keyboard,
     parse_draft_id,
@@ -24,7 +25,13 @@ from finance_bot.keyboards.draft import (
 from finance_bot.services import ledger
 from finance_bot.services import text as text_service
 from hb_ai.router import AIError, Extraction, Runner
-from hb_core import ExtractedTransaction, TransactionSource
+from hb_core import (
+    ExtractedTransaction,
+    TransactionSource,
+    format_amount,
+    human_date,
+    to_local,
+)
 from hb_db.models import Draft, Household, User
 from hb_db.repositories import drafts as drafts_repo
 from hb_db.repositories.categories import resolve
@@ -157,6 +164,24 @@ async def chat_expense(
         await message.answer("Ceritakan pengeluarannya: <i>makan siang 45rb</i>.")
         return
 
+    # A date-led list is a batch: one transaction per line, all on that date.
+    batch = text_service.detect_batch(raw, household=household)
+    if batch is not None and batch.is_usable:
+        batch_id, drafts = await ledger.create_batch_drafts(
+            session,
+            user=user,
+            household=household,
+            chat_id=message.chat.id,
+            batch=batch,
+        )
+        sent = await message.answer(
+            ledger.batch_text(drafts, household=household, skipped=batch.skipped),
+            reply_markup=batch_keyboard(batch_id.hex),
+        )
+        for draft in drafts:
+            await drafts_repo.set_draft_message(session, draft, sent.message_id)
+        return
+
     try:
         result = await text_service.draft_from_text(
             session,
@@ -201,6 +226,17 @@ def _data(callback: CallbackQuery) -> str:
     return callback.data or ""
 
 
+async def _batch(
+    session: AsyncSession, callback: CallbackQuery, household: Household
+) -> list[Draft]:
+    raw = _data(callback).split(":")[2]
+    try:
+        batch_id = UUID(hex=parse_draft_id(raw))
+    except ValueError:
+        return []
+    return await ledger.pending_batch(session, batch_id, household=household)
+
+
 async def _load_draft(
     session: AsyncSession, raw: str, *, household: Household | None
 ) -> Draft | None:
@@ -241,6 +277,72 @@ async def save(
     total = await ledger.month_total(session, household)
     await callback.message.edit_text(
         ledger.saved_text(view, household=household, month_total_minor=total)
+    )
+
+
+@router.callback_query(F.data.startswith("d:saveall:"))
+async def save_all(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    user: User | None,
+    household: Household | None,
+) -> None:
+    await callback.answer()
+    if user is None or household is None or not isinstance(callback.message, Message):
+        return
+
+    drafts = await _batch(session, callback, household)
+    if not drafts:
+        await callback.message.edit_text("Catatan ini sudah diproses.")
+        return
+
+    saved, problems = await ledger.save_batch(
+        session, drafts=drafts, user=user, household=household
+    )
+    if not saved:
+        await callback.message.edit_text("⚠️ Tidak ada yang tersimpan.\n" + "\n".join(problems))
+        return
+
+    day = human_date(to_local(saved[0].occurred_at, household.timezone))
+    total = sum(view.amount_minor for view in saved)
+    month = await ledger.month_total(session, household)
+
+    lines = [
+        f"✅ {len(saved)} catatan tersimpan · {day}",
+        "",
+    ]
+    for view in saved:
+        lines.append(
+            f"{view.category_icon} {format_amount(view.amount_minor, view.currency)}"
+            f" · {view.merchant or view.category_name}"
+        )
+    lines += [
+        "",
+        f"<b>Total: {format_amount(total, household.currency)}</b>",
+        f"Bulan ini: {format_amount(month, household.currency)}",
+    ]
+    if problems:
+        lines += ["", "⚠️ Sebagian gagal: " + "; ".join(problems)]
+    await callback.message.edit_text("\n".join(lines))
+
+
+@router.callback_query(F.data.startswith("d:dropall:"))
+async def discard_all(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    user: User | None,
+    household: Household | None,
+) -> None:
+    await callback.answer()
+    if user is None or household is None or not isinstance(callback.message, Message):
+        return
+    drafts = await _batch(session, callback, household)
+    if not drafts:
+        await callback.message.edit_text("Catatan ini sudah diproses.")
+        return
+    discarded = await ledger.discard_batch(session, drafts=drafts, user=user)
+    await callback.message.edit_text(
+        f"🗑️ {discarded} catatan dibuang. Tidak ada yang masuk ke laporan."
     )
 
 

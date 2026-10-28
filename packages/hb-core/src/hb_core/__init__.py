@@ -5,6 +5,15 @@ Import from here rather than from the submodules when the concern is domain-leve
     from hb_core import ExtractedTransaction, MonthPeriod, format_amount
 """
 
+from hb_core.batch import (
+    BATCH_CONFIDENCE,
+    DatedBatch,
+    detect_kind,
+    find_amount,
+    line_merchant,
+    parse_dated_batch,
+    split_lines,
+)
 from hb_core.categories import (
     ALL_CATEGORIES,
     CATEGORIES_BY_SLUG,
@@ -53,6 +62,7 @@ __version__ = "0.1.0"
 
 __all__ = [
     "ALL_CATEGORIES",
+    "BATCH_CONFIDENCE",
     "CATEGORIES_BY_SLUG",
     "DEFAULT_CATEGORY",
     "DEFAULT_CURRENCY",
@@ -65,6 +75,7 @@ __all__ = [
     "AmountParseError",
     "Category",
     "CategoryKind",
+    "DatedBatch",
     "DraftPayload",
     "DraftStatus",
     "ExtractedItem",
@@ -74,16 +85,21 @@ __all__ = [
     "TransactionSource",
     "TransactionStatus",
     "categories_for",
+    "detect_kind",
+    "find_amount",
     "format_amount",
     "get_category",
     "guess_category",
     "human_date",
+    "line_merchant",
     "parse_amount",
+    "parse_dated_batch",
     "parse_datetime",
     "parse_day_month",
     "parse_optional_amount",
     "slug_list",
     "split_amount",
+    "split_lines",
     "to_local",
     "tz",
     "utcnow",

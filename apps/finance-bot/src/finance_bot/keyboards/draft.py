@@ -38,6 +38,16 @@ def draft_keyboard(
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
+def batch_keyboard(batch_hex: str) -> InlineKeyboardMarkup:
+    """One decision for a whole date-led message: keep it all, or throw it all away."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="✅ Simpan semua", callback_data=f"d:saveall:{batch_hex}")],
+            [InlineKeyboardButton(text="🗑️ Buang", callback_data=f"d:dropall:{batch_hex}")],
+        ]
+    )
+
+
 def category_keyboard(draft: Draft, *, kind: str = "expense") -> InlineKeyboardMarkup:
     hex_id = draft.id.hex
     categories = INCOME_CATEGORIES if kind == "income" else EXPENSE_CATEGORIES

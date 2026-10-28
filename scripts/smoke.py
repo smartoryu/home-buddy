@@ -190,6 +190,36 @@ async def run_scenario() -> None:
             after = await transactions_repo.summary(session, household.id, period)
             check("void excluded from report", int(after.expense_minor) == 100_000)
 
+            # 6. A date-led multi-line message becomes one transaction per line.
+            from hb_core.batch import parse_dated_batch
+
+            batch = parse_dated_batch(
+                "26 Oktober\nBubur 16rb\nBensin 200rb\nRamen hakata 159rb",
+                now=datetime(2026, 10, 27, 12, tzinfo=JAKARTA),
+            )
+            assert batch is not None
+            batch_id, batch_drafts = await ledger.create_batch_drafts(
+                session, user=owner, household=household, chat_id=3, batch=batch
+            )
+            saved, problems = await ledger.save_batch(
+                session, drafts=batch_drafts, user=owner, household=household
+            )
+            check(
+                "batch of 3 on one date",
+                len(saved) == 3
+                and not problems
+                and {view.occurred_at.date().isoformat() for view in saved} == {"2026-10-26"},
+                f"total Rp {sum(v.amount_minor for v in saved):,}".replace(",", "."),
+            )
+
+            final = await transactions_repo.summary(session, household.id, period)
+            check(
+                "batch included in the month",
+                int(final.expense_minor) == 475_000 and int(final.count) == 4,
+                f"Rp {int(final.expense_minor):,}".replace(",", "."),
+            )
+            _ = batch_id
+
             await session.rollback()
             _ = account
     finally:

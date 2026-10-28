@@ -44,6 +44,22 @@ docs/                setup guides, ADRs, build journal
 Send a **photo of a receipt** or a sentence like `makan siang 45rb di sate taichan` to record
 something. Nothing is written without a tap.
 
+### One message, many expenses
+
+Start with a date, list one expense per line, and each line is saved on that date:
+
+```
+26 Oktober
+Bubur 16rb
+Bensin 200rb
+Ramen hakata 159rb
+```
+
+The bot replies with the three entries, the total and a single **Simpan semua** button. Lines
+starting with `total`/`jumlah` are treated as a summary and skipped; lines with no money in them
+are reported as skipped rather than guessed. This works with no AI key — the amounts are read from
+your own text, so they cannot be misread by a model.
+
 ## Quickstart
 
 ```bash
