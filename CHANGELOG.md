@@ -9,4 +9,12 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **test:** Never point the test fixtures at the dev database
 
 
+### Features
+- **finance-bot:** Save a date-led message as one transaction per line
+
+
+### Testing
+- **finance-bot:** Prove the text handler wires the batch path
+
+
 

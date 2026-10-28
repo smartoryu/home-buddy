@@ -397,3 +397,18 @@ apps/finance-bot    100
   root instead of the current directory (it broke a settings test once a real `.env` existed).
 - Tests: 39 for the parser, 12 for the batch flow, plus a smoke stage — 3 rows on 2026-10-26 and
   the month total of 475.000 with the earlier entries.
+
+## 2026-10-28 · Startup resilience
+
+- Live symptom: `TelegramNetworkError … Connection reset by peer` on restart, and the whole task
+  died. Diagnosed from this machine: DNS fine (149.154.166.110 / 2001:67c:4e8:f004::9), `curl -4`
+  and `-6` both 302, `aiohttp` default and `AF_INET` both 200, and a real `getMe` succeeded
+  (`@homebuddy_fina_bot`, id 9055727382). So: a transient reset, not a blocked network.
+- The real defect was ours — `serve()` called `getMe()` exactly once and let any network error
+  kill the process. Added `_retry_telegram()`: six attempts with exponential backoff, only for
+  `TelegramNetworkError` (a bad token raises immediately — retrying cannot fix `Unauthorized`).
+  `setMyCommands` gets three attempts and then only warns; polling already retries by itself.
+- `/healthz` now reports `telegram: true/false` and returns 503 until `getMe` has succeeded once.
+  A bot that cannot reach Telegram is up but useless, and the deploy gate should say so.
+- 3 tests for the retry policy (transient → success, exhausted → raise, unauthorized → no retry)
+  and 1 for the health flag. 270 tests total.

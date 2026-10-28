@@ -6,7 +6,7 @@ import json
 import time
 from typing import Any
 
-from finance_bot.health import build_handler, database_check
+from finance_bot.health import ServiceState, build_handler, database_check
 
 
 class FakeRequest:
@@ -28,8 +28,24 @@ async def test_healthy() -> None:
     assert status == 200
     assert body["status"] == "ok"
     assert body["database"] is True
+    assert body["telegram"] is True  # no state object means "not tracked, assume fine"
     assert body["version"] == "0.1.0"
     assert body["uptime_seconds"] >= 0
+
+
+async def test_degraded_until_telegram_is_reachable() -> None:
+    async def ok() -> bool:
+        return True
+
+    state = ServiceState(telegram_ready=False)
+    status, body = await call(database_ok=ok, started_at=time.monotonic(), state=state)
+    assert status == 503
+    assert body["database"] is True and body["telegram"] is False
+    assert body["status"] == "degraded"
+
+    state.telegram_ready = True
+    status, body = await call(database_ok=ok, started_at=time.monotonic(), state=state)
+    assert status == 200 and body["telegram"] is True
 
 
 async def test_degraded_when_the_database_is_down() -> None:

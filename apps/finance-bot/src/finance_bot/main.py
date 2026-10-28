@@ -9,13 +9,15 @@ from __future__ import annotations
 import asyncio
 import logging
 import sys
+from collections.abc import Awaitable, Callable
 
 from aiogram import Dispatcher
+from aiogram.exceptions import TelegramNetworkError
 from aiogram.types import BotCommand
 
 from finance_bot.config import Settings, get_settings
 from finance_bot.dispatcher import build_bot, build_dispatcher
-from finance_bot.health import HealthServer
+from finance_bot.health import HealthServer, ServiceState
 from finance_bot.jobs.monthly import build_scheduler, catch_up
 from hb_ai.config import ConfigError, load_registry
 from hb_ai.extract import router_from_registry
@@ -51,6 +53,39 @@ def configure_logging(level: str) -> None:
     logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
+async def _retry_telegram(
+    action: Callable[[], Awaitable[object]],
+    *,
+    label: str,
+    attempts: int = 6,
+    base_delay: float = 1.5,
+) -> object:
+    """Retry a Telegram call through network blips instead of killing the process.
+
+    A single ``Connection reset by peer`` used to take the whole bot down, which is a poor trade
+    for a household tool that is expected to be always-on. After the last attempt the error is
+    raised, because a bot that cannot reach Telegram really should exit and be restarted by
+    Docker/systemd — but six backoff attempts ride out the usual 30-60 second hiccup.
+    """
+    for attempt in range(1, attempts + 1):
+        try:
+            return await action()
+        except TelegramNetworkError as exc:
+            if attempt == attempts:
+                raise
+            delay = base_delay * (2 ** (attempt - 1))
+            logger.warning(
+                "%s failed (%s), retry %s/%s in %.1fs",
+                label,
+                exc.__class__.__name__,
+                attempt,
+                attempts - 1,
+                delay,
+            )
+            await asyncio.sleep(delay)
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
 async def serve(settings: Settings) -> None:
     engine = create_engine(settings.database_url)
     session_factory = create_session_factory(engine)
@@ -61,13 +96,21 @@ async def serve(settings: Settings) -> None:
     if ai_router is None:
         logger.warning("no AI provider configured — receipts and text will need manual entry")
 
+    state = ServiceState()
     scheduler = None
-    health = HealthServer(session_factory, port=settings.health_port)
+    health = HealthServer(session_factory, port=settings.health_port, state=state)
     await health.start()
     try:
-        me = await bot.get_me()
-        logger.info("polling as @%s (%s)", me.username, me.id)
-        await bot.set_my_commands(COMMANDS)
+        me = await _retry_telegram(bot.get_me, label="getMe")
+        state.telegram_ready = True
+        logger.info("polling as @%s (%s)", me.username, me.id)  # type: ignore[attr-defined]
+
+        try:
+            await _retry_telegram(
+                lambda: bot.set_my_commands(COMMANDS), label="setMyCommands", attempts=3
+            )
+        except TelegramNetworkError:
+            logger.warning("could not publish the command menu; polling anyway")
 
         scheduler = build_scheduler(bot, session_factory, settings)
         scheduler.start()

@@ -34,7 +34,10 @@ def check_http(url: str, *, timeout: float = 5.0) -> tuple[bool, str]:
             payload = json.loads(body) if body.strip().startswith("{") else {}
             ok = response.status == 200 and payload.get("status") == "ok"
             status = payload.get("status", "?")
-            return ok, f"{response.status} {status} db={payload.get('database')}"
+            return ok, (
+                f"{response.status} {status} db={payload.get('database')} "
+                f"telegram={payload.get('telegram')}"
+            )
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
         return False, f"unreachable: {exc}"
     except urllib.error.HTTPError as exc:  # 503 is a valid, informative answer
