@@ -195,3 +195,53 @@ async def test_batch_drafts_are_listed_by_batch_id(
     batch_id, drafts = await make_batch(session, household, owner)
     listed = await drafts_repo.list_batch(session, batch_id)  # type: ignore[arg-type]
     assert [draft.id for draft in listed] == [draft.id for draft in drafts]
+
+
+class FakeMessage:
+    """Just enough of aiogram's Message for the text handler."""
+
+    def __init__(self, text: str) -> None:
+        from types import SimpleNamespace
+
+        self.text = text
+        self.chat = SimpleNamespace(id=4242)
+        self.replies: list[dict[str, object]] = []
+
+    async def answer(self, text: str, **kwargs: object) -> object:
+        from types import SimpleNamespace
+
+        self.replies.append({"text": text, **kwargs})
+        return SimpleNamespace(message_id=len(self.replies))
+
+
+async def test_handler_wiring_creates_one_draft_per_line(
+    session: AsyncSession, household: Household, owner: User
+) -> None:
+    from finance_bot.handlers import transactions as handler
+
+    message = FakeMessage(MESSAGE)
+    await handler.chat_expense(  # type: ignore[arg-type]
+        message, session, owner, household, None
+    )
+
+    assert len(message.replies) == 1
+    reply = message.replies[0]
+    assert "3 catatan" in str(reply["text"])
+    assert "Simpan semuanya" in str(reply["text"])
+    assert "reply_markup" in reply
+
+    pending = await ledger.pending_batch(
+        session,  # type: ignore[arg-type]
+        await _batch_id_of(session),
+        household=household,
+    )
+    assert len(pending) == 3
+
+
+async def _batch_id_of(session: AsyncSession):  # type: ignore[no-untyped-def]
+    from sqlalchemy import select
+
+    result = await session.execute(select(Draft).where(Draft.batch_id.is_not(None)))
+    draft = result.scalars().first()
+    assert draft is not None and draft.batch_id is not None
+    return draft.batch_id
