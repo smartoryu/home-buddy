@@ -6,7 +6,6 @@ package when no database is reachable.
 
 from __future__ import annotations
 
-import os
 from collections.abc import AsyncIterator
 
 import pytest
@@ -14,18 +13,20 @@ import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from hb_db.base import (
-    DEFAULT_DATABASE_URL,
     create_all,
     create_engine,
     create_session_factory,
     drop_all,
 )
+from hb_db.testing import ensure_database, test_database_url
 
-TEST_DATABASE_URL = os.environ.get("DATABASE_URL") or DEFAULT_DATABASE_URL
+#: Never the dev database: the fixtures drop the schema.
+TEST_DATABASE_URL = test_database_url()
 
 
 @pytest_asyncio.fixture(scope="session")
 async def engine() -> AsyncIterator[AsyncEngine]:
+    ensure_database(TEST_DATABASE_URL)
     eng = create_engine(TEST_DATABASE_URL)
     try:
         async with eng.connect() as conn:

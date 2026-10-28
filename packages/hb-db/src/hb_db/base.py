@@ -67,5 +67,12 @@ async def create_all(engine: AsyncEngine) -> None:
 
 
 async def drop_all(engine: AsyncEngine) -> None:
+    """Drop the schema — tests only.
+
+    ``alembic_version`` is dropped too: it is not part of the SQLModel metadata, so leaving it
+    behind makes the next ``alembic upgrade head`` believe the database is already migrated and
+    silently create nothing.
+    """
     async with engine.begin() as conn:
         await conn.run_sync(SQLModel.metadata.drop_all)
+        await conn.exec_driver_sql("DROP TABLE IF EXISTS alembic_version CASCADE")
