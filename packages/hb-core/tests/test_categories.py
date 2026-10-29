@@ -65,5 +65,32 @@ def test_keyword_guess(text: str, expected: str) -> None:
     assert guess_category(text).slug == expected
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Brands people type instead of the category name.
+        ("Starbucks 100rb", "makan"),
+        ("kfc 50rb", "makan"),
+        ("mixue 15rb", "makan"),
+        ("janji jiwa 18rb", "makan"),
+        ("subscribe prime 25rb", "hiburan"),
+        ("vidio 30rb", "hiburan"),
+        ("maxim 30rb", "transport"),
+        ("spbu shell 200rb", "transport"),
+        ("tokped 150rb", "belanja"),
+        ("tiktok shop 99rb", "belanja"),
+        ("telkomsel 50rb", "tagihan"),
+        ("biznet 400rb", "tagihan"),
+        ("kimia farma 75rb", "kesehatan"),
+        ("mesin cuci 2jt", "rumah"),
+        ("bimbel 800rb", "pendidikan"),
+        # A tie between "air" (tagihan) and "air mineral" (makan) resolves to the item.
+        ("air mineral 5rb", "makan"),
+    ],
+)
+def test_merchant_keywords(text: str, expected: str) -> None:
+    assert guess_category(text).slug == expected
+
+
 def test_keyword_guess_respects_kind() -> None:
     assert guess_category("gaji bulan ini", kind=CategoryKind.INCOME).slug == "gaji"

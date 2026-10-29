@@ -412,3 +412,22 @@ apps/finance-bot    100
   A bot that cannot reach Telegram is up but useless, and the deploy gate should say so.
 - 3 tests for the retry policy (transient → success, exhausted → raise, unauthorized → no retry)
   and 1 for the health flag. 270 tests total.
+
+## 2026-10-28 · Merchant keywords
+
+- Added the brands and Indonesian terms people actually type, per category — coffee chains
+  (starbucks, kfc, mcd, mixue, janji jiwa, kopi kenangan, chatime, warteg, bakmi, seblak…),
+  transport (maxim, indriver, shell, pertamina, spbu, traveloka…), retail (tokped, tiktok shop,
+  blibli, superindo, ikea, mr diy…), bills (telkomsel, indosat, xl, biznet, myrepublic, iuran…),
+  health (kimia farma, guardian, watsons, halodoc, vaksin…), entertainment (subscribe, langganan,
+  prime, disney, vidio, viu, canva, playstation, cgv, xxi…), home (mesin cuci, kulkas, tukang,
+  renovasi…) and education (bimbel, kampus, beasiswa, workshop…).
+- Both real misses from the user's own data are covered: **Starbucks → makan** and
+  **Subscribe Prime → hiburan**.
+- One deliberate tie-break: `air` belongs to tagihan, so `air mineral` was added to makan; with
+  equal hits the earlier category wins, which puts mineral water with food.
+- Kept short tokens out of the list (`bp`, `tri`, `ace`) where a word-boundary match would still
+  be too eager; `xl` and `ac` stayed because they are unambiguous in this context.
+- 16 new parametrised keyword cases; 286 tests total.
+- Also expired the user's stale pending draft (one row, TTL long past) through
+  `expire_drafts`, env-dated exactly as the cron would: 1 expired, 8 saved, 3 discarded.

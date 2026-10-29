@@ -7,6 +7,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 
 ### Bug fixes
 - **test:** Never point the test fixtures at the dev database
+- **finance-bot:** Survive a Telegram network blip at startup
 
 
 ### Features
