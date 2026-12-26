@@ -43,7 +43,7 @@ External: Healthchecks.io dead-man switch → alerts you on Telegram if the phon
 **Why this split:**
 
 - **Postgres runs natively in Termux.** It's fast and stable there. Postgres under proot is slow and has shared-memory problems.
-- **The bot runs inside proot Debian — this is mandatory, not a preference.** Two hard blockers rule out native Termux Python: the project's `requires-python = ">=3.13"` but Termux's `python` package is still 3.12; and Termux is bionic, so native install would mean compiling the C/Rust wheels (`pydantic-core`, `psycopg-binary`, `aiohttp`, `jiter`) on the phone and leaving `uv.lock`. Inside Debian the bot gets glibc `manylinux aarch64` wheels (all present in `uv.lock`) plus uv's standalone Python 3.14, which exactly matches `.python-version`.
+- **The bot runs inside proot Debian — this is mandatory, not a preference.** Termux is bionic (Android's libc), and the wheels in `uv.lock` (`pydantic-core`, `psycopg-binary`, `aiohttp`, `jiter`) are glibc `manylinux` builds that cannot load there. Native install would mean compiling the C/Rust extensions on the phone and leaving `uv.lock`. Inside Debian the bot gets those exact wheels plus uv's standalone Python 3.14, which matches `.python-version`. *(An earlier draft also said Termux's Python was too old. That was wrong: Termux now ships 3.14. The glibc point is the real blocker.)*
 - **proot shares the host network,** so the bot reaches `127.0.0.1:5432` with no changes. `DATABASE_URL` is the only setting that changes.
 
 ## Phases
@@ -107,7 +107,7 @@ initdb -D $PREFIX/var/lib/postgresql --data-checksums -E UTF8 --locale=C.UTF-8
 pg_ctl -D $PREFIX/var/lib/postgresql -l ~/logs/pg-init.log start
 createuser -P homebuddy && createdb -O homebuddy homebuddy
 ```
-- **Version check (migration only):** the VPS runs `postgres:17-alpine`. Termux's `postgresql` package is usually 16 or 17 — `pkg info postgresql` tells you. If it's < 17, do **not** restore a full `pg_dump -Fc` from the VPS; instead run `alembic upgrade head` fresh on the phone and migrate rows with `pg_dump --data-only`, which is far more version-tolerant.
+- **Version check (migration only):** the VPS runs `postgres:17-alpine`; Termux's package was **18.7** on this phone, which is fine — restoring an older dump into a newer server is the supported direction. If it's < 17, do **not** restore a full `pg_dump -Fc` from the VPS; instead run `alembic upgrade head` fresh on the phone and migrate rows with `pg_dump --data-only`, which is far more version-tolerant.
 - If migrating and the version matches: on the VPS run `pg_dump -Fc`, `scp` the dump to the phone, then `pg_restore --no-owner -d homebuddy`. Do a dry run first while the VPS stays live.
 
 **Done when:** `psql -h 127.0.0.1 -U homebuddy -c 'select 1'` succeeds. (The "survives `sv restart postgres`" check moves to Phase 5, once runit supervises it. Stop the manual instance with `pg_ctl ... stop` before running bootstrap.)
@@ -119,13 +119,13 @@ createuser -P homebuddy && createdb -O homebuddy homebuddy
 proot-distro install debian
 proot-distro login debian -- bash -c '
   apt update && apt install -y git ca-certificates curl tzdata
-  curl -LsSf https://astral.sh/uv/0.8.17/install.sh | sh
+  curl -LsSf https://astral.sh/uv/install.sh | sh
   git clone <repo-url> /opt/home-buddy && cd /opt/home-buddy
   ~/.local/bin/uv python install 3.14
   ~/.local/bin/uv sync --frozen --no-dev --all-packages   # must succeed before continuing
 '
 ```
-uv is pinned to **0.8.17** in the installer URL (matching `docker/Dockerfile`) rather than "latest", so the lock resolves identically to CI. `--frozen` is safe on aarch64: `uv.lock` already carries `manylinux_2_17_aarch64` / `musllinux_1_2_aarch64` wheels for every native dependency.
+**Do not pin uv to the Dockerfile's 0.8.17.** `uv python install 3.14` takes the newest 3.14 *that uv version knows about*, and 0.8.17 only knows 3.14.0rc2 — a release candidate that lacks a `typing` internal the locked libraries call (`_eval_type() got an unexpected keyword argument 'prefer_fwd_module'`; found on the device, alembic crashed on import). The pin buys nothing anyway: with `--frozen` uv installs the lockfile as-is and never re-resolves. After `uv sync`, confirm `.venv/bin/python --version` is a final release (the phone got 3.14.11). `--frozen` is safe on aarch64: `uv.lock` already carries `manylinux_2_17_aarch64` / `musllinux_1_2_aarch64` wheels for every native dependency.
 
 - `/opt/home-buddy/.env`: copy the production `.env` and change two things: `DATABASE_URL=postgresql+psycopg://homebuddy:<pw>@127.0.0.1:5432/homebuddy` and `AI_PROVIDERS_FILE=packages/hb-ai/providers.toml`. Then `chmod 600 .env`.
 - `uv run alembic -c packages/hb-db/alembic.ini upgrade head`
@@ -135,7 +135,7 @@ uv is pinned to **0.8.17** in the installer URL (matching `docker/Dockerfile`) r
 
 ### Phase 5: supervision + autostart (20 min)
 
-**Two worlds, and each file lives in one of them.** The repo checkout, venv and `.env` are *inside* proot at `/opt/home-buddy`; runit and the native scripts live in *Termux*. Termux can't use the path `/opt/home-buddy`, but it can read the same files through the proot rootfs directory (`$PREFIX/var/lib/proot-distro/installed-rootfs/debian/opt/home-buddy`). `infra/android/` is the canonical, versioned source; `bootstrap.sh` copies the Termux-side files from there into `$PREFIX/var/service`, `~/bin`, and `~/.termux/boot`.
+**Two worlds, and each file lives in one of them.** The repo checkout, venv and `.env` are *inside* proot at `/opt/home-buddy`; runit and the native scripts live in *Termux*. Termux can't use the path `/opt/home-buddy`, but it can read the same files through the proot rootfs directory (`$PREFIX/var/lib/proot-distro/containers/debian/rootfs/opt/home-buddy`; older proot-distro used `installed-rootfs/debian` — the scripts auto-detect). `infra/android/` is the canonical, versioned source; `bootstrap.sh` copies the Termux-side files from there into `$PREFIX/var/service`, `~/bin`, and `~/.termux/boot`.
 
 The scripts are written and shellchecked; full reference in [`infra/android/README.md`](../infra/android/README.md). Files under `infra/android/`:
 
