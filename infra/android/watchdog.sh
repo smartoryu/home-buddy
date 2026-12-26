@@ -75,9 +75,17 @@ echo "$fails" > "$FAILS_FILE"
 log "health check failed ($fails/$FAIL_THRESHOLD): $body"
 
 if [ "$fails" -ge "$FAIL_THRESHOLD" ]; then
-    log "restarting bot"
-    sv restart bot || log "ERROR: sv restart bot failed"
     echo 0 > "$FAILS_FILE"
-    ping_hc /fail "bot unhealthy for $FAIL_THRESHOLD checks, restarted"
+    # `sv restart` also STARTS a service that was stopped on purpose (a `down` file, or
+    # `sv down bot` during a cutover) — and a second poller on the same token gets 409s from
+    # Telegram. Only touch a bot that runit believes should be running.
+    if sv status bot 2>/dev/null | grep -q '^run:'; then
+        log "restarting bot"
+        sv restart bot || log "ERROR: sv restart bot failed"
+        ping_hc /fail "bot unhealthy for $FAIL_THRESHOLD checks, restarted"
+    else
+        log "bot is stopped on purpose (sv status: $(sv status bot 2>&1)) — not restarting"
+        ping_hc /fail "bot is down"
+    fi
 fi
 exit 1
