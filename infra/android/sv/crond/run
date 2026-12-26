@@ -1,0 +1,5 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# runit service: cronie, for the watchdog (every 2 min) and the nightly backup.
+# -n = stay in the foreground for runit. No -s: Termux has no syslog.
+exec 2>&1
+exec crond -n

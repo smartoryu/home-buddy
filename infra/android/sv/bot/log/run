@@ -1,0 +1,5 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# Rotated logs for the bot: ~/logs/bot/current (1 MB x 10 files, timestamped).
+HOME="${HOME:-/data/data/com.termux/files/home}"
+mkdir -p "$HOME/logs/bot"
+exec svlogd -tt "$HOME/logs/bot"

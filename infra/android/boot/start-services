@@ -1,0 +1,9 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# Termux:Boot runs this after the phone boots AND has been unlocked once (Android only delivers
+# BOOT_COMPLETED after the first unlock — plan R1).
+#
+# 1. keep the CPU awake, 2. start runit, which starts Postgres, the bot, sshd and crond.
+termux-wake-lock
+
+# termux-services' own hook: starts runsvdir over $PREFIX/var/service.
+. "${PREFIX:-/data/data/com.termux/files/usr}/etc/profile.d/start-services.sh"

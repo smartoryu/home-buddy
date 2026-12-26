@@ -1,0 +1,21 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# runit service: finance-bot, inside proot Debian.
+#
+# Start order: Postgres must answer first, or the bot crash-loops on its first query. After that,
+# runit restarts it whenever it exits.
+exec 2>&1
+PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
+
+tries=0
+until pg_isready -q -h 127.0.0.1 -p 5432; do
+    tries=$((tries + 1))
+    if [ "$tries" -ge 60 ]; then
+        echo "bot: postgres still not answering after 120 s, giving up for now"
+        sleep 10
+        exit 1
+    fi
+    sleep 2
+done
+
+exec proot-distro login debian --shared-tmp -- \
+    /opt/home-buddy/infra/android/in-repo.sh .venv/bin/finance-bot

@@ -1,0 +1,6 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# runit service: native Termux Postgres, loopback only (listen_addresses in postgresql.conf).
+# Foreground on purpose — runit supervises it. SIGTERM = smart shutdown, which is what we want.
+exec 2>&1
+PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
+exec postgres -D "$PREFIX/var/lib/postgresql"
