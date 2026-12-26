@@ -13,7 +13,15 @@ set -u
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 HOME_DIR="${HOME:-/data/data/com.termux/files/home}"
 ENV_FILE="${HB_ENV_FILE:-$HOME_DIR/.config/home-buddy/android.env}"
-HB_ROOTFS="${HB_ROOTFS:-$PREFIX/var/lib/proot-distro/installed-rootfs/debian}"
+# proot-distro 5.x keeps containers under containers/<name>/rootfs; older releases used
+# installed-rootfs/<name>. Pick whichever exists unless HB_ROOTFS is set.
+if [ -z "${HB_ROOTFS:-}" ]; then
+    for dir in "$PREFIX/var/lib/proot-distro/containers/debian/rootfs" \
+        "$PREFIX/var/lib/proot-distro/installed-rootfs/debian"; do
+        if [ -d "$dir" ]; then HB_ROOTFS="$dir"; break; fi
+    done
+fi
+HB_ROOTFS="${HB_ROOTFS:-$PREFIX/var/lib/proot-distro/containers/debian/rootfs}"
 SCRIPT="$HB_ROOTFS/opt/home-buddy/infra/backup.sh"
 
 if [ ! -f "$ENV_FILE" ]; then

@@ -9,7 +9,7 @@ page is the reference for the files and the day-to-day commands.
 The bot runs inside **proot Debian** (it needs Python ≥ 3.13 and glibc wheels; Termux has neither).
 Postgres, runit, cron and the scripts run **natively in Termux**. The checkout lives in proot at
 `/opt/home-buddy`; Termux reaches the same files through the rootfs directory
-`$PREFIX/var/lib/proot-distro/installed-rootfs/debian/opt/home-buddy`.
+`$PREFIX/var/lib/proot-distro/containers/debian/rootfs/opt/home-buddy`.
 
 | File | Runs in | Installed to | What it does |
 |---|---|---|---|
@@ -46,7 +46,7 @@ ssh hb-phone 'tail ~/logs/watchdog.log'            # only has lines when somethi
 2. Phase 3: `initdb`, tune `postgresql.conf`, start it by hand once to create the role and database:
    `pg_ctl -D $PREFIX/var/lib/postgresql -l ~/logs/pg-init.log start`, then `pg_ctl ... stop`.
 3. Phase 4: proot Debian, clone to `/opt/home-buddy`, `uv sync`, write `.env`, migrate.
-4. `sh $PREFIX/var/lib/proot-distro/installed-rootfs/debian/opt/home-buddy/infra/android/bootstrap.sh`
+4. `sh $PREFIX/var/lib/proot-distro/containers/debian/rootfs/opt/home-buddy/infra/android/bootstrap.sh`
 5. Edit `~/.config/home-buddy/android.env`, re-run bootstrap (it only toggles services that are
    now ready), then run the kill tests in plan Phase 5.
 

@@ -2,9 +2,10 @@
 # Install the Termux-side half of the setup from the repo checkout. Run in TERMUX, after the
 # repo is cloned inside proot (plan Phase 4):
 #
-#   sh $PREFIX/var/lib/proot-distro/installed-rootfs/debian/opt/home-buddy/infra/android/bootstrap.sh
+#   sh $PREFIX/var/lib/proot-distro/containers/debian/rootfs/opt/home-buddy/infra/android/bootstrap.sh
 #
-# Termux cannot see `/opt/home-buddy`, but it can see the proot rootfs as a normal directory, so
+# Termux cannot see `/opt/home-buddy`, but it can see the proot rootfs as a normal directory
+# (path auto-detected below), so
 # the checkout is the single source of truth and this script copies from it. Safe to re-run
 # (after every deploy that touches infra/android/): files are overwritten, android.env is not.
 #
@@ -19,7 +20,15 @@ set -eu
 
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 HOME_DIR="${HOME:-/data/data/com.termux/files/home}"
-HB_ROOTFS="${HB_ROOTFS:-$PREFIX/var/lib/proot-distro/installed-rootfs/debian}"
+# proot-distro 5.x keeps containers under containers/<name>/rootfs; older releases used
+# installed-rootfs/<name>. Pick whichever exists unless HB_ROOTFS is set.
+if [ -z "${HB_ROOTFS:-}" ]; then
+    for dir in "$PREFIX/var/lib/proot-distro/containers/debian/rootfs" \
+        "$PREFIX/var/lib/proot-distro/installed-rootfs/debian"; do
+        if [ -d "$dir" ]; then HB_ROOTFS="$dir"; break; fi
+    done
+fi
+HB_ROOTFS="${HB_ROOTFS:-$PREFIX/var/lib/proot-distro/containers/debian/rootfs}"
 SRC="${HB_SRC:-$HB_ROOTFS/opt/home-buddy/infra/android}"
 SVDIR="${SVDIR:-$PREFIX/var/service}"
 PGDATA="$PREFIX/var/lib/postgresql"
