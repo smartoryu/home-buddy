@@ -61,11 +61,16 @@ else
     warn "postgres: no cluster at $PGDATA yet (Phase 3: initdb) — service left down"
 fi
 rm -f "$SVDIR/crond/down"
-if [ -f "$HB_ROOTFS/opt/home-buddy/.env" ]; then
-    rm -f "$SVDIR/bot/down"
-else
+BOT_ENV="$HB_ROOTFS/opt/home-buddy/.env"
+if [ ! -f "$BOT_ENV" ]; then
     touch "$SVDIR/bot/down"
     warn "bot: /opt/home-buddy/.env is missing (Phase 4) — service left down"
+elif ! grep -Eq '^TELEGRAM_BOT_TOKEN=.+' "$BOT_ENV"; then
+    # An empty token makes the bot exit at startup, and runit would restart it in a tight loop.
+    touch "$SVDIR/bot/down"
+    warn "bot: TELEGRAM_BOT_TOKEN is empty in .env (the cutover decision) — service left down"
+else
+    rm -f "$SVDIR/bot/down"
 fi
 
 log "boot hook"
