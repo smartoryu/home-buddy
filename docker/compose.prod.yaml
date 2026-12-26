@@ -54,7 +54,7 @@ services:
     logging: *logging
 
   bot:
-    image: ${BOT_IMAGE:-ghcr.io/prikenang/home-buddy-finance-bot:latest}
+    image: ${BOT_IMAGE:-ghcr.io/smartoryu/home-buddy-finance-bot:latest}
     # On the VPS the file sits next to this compose file (ENV_FILE=.env); in the repo it is at
     # the root, one level up. Nothing secret is baked into the image.
     env_file:
