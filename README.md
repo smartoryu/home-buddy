@@ -3,15 +3,28 @@
 A small monorepo of tools for one household. First app: a Telegram bot that records expenses
 from a receipt photo or a plain sentence, and reports the month back as text, a chart and a CSV.
 
+It is built to be **cheap to run for years**: a household's traffic is tiny, so it fits on a
+1 GB VPS — or on an old Android phone that would otherwise sit in a drawer.
+
 ```
-apps/finance-bot     Telegram bot (Python, aiogram 3)
+apps/finance-bot     Telegram bot (Python, aiogram 3)            → apps/finance-bot/README.md
 packages/hb-core     domain models, money, time, categories
 packages/hb-db       SQLModel schema, migrations, repositories
 packages/hb-ai       OpenAI-compatible providers, capability router, prompts
-docker/              compose stacks
+docker/              compose stacks (development, VPS production)
 infra/               VPS bootstrap, backups, monitoring
+infra/android/       scripts for hosting the bot on an Android phone (Termux)
 docs/                setup guides, ADRs, build journal
 ```
+
+## Where do I start?
+
+| You want to… | Read |
+| --- | --- |
+| Understand what the bot does and how it is built | [`apps/finance-bot/README.md`](apps/finance-bot/README.md) |
+| Try it on your own computer | [Quickstart](#quickstart) below |
+| Run it 24/7 on an **old Android phone**, from zero, no tech background needed | [`docs/guide-android-from-scratch.md`](docs/guide-android-from-scratch.md) |
+| Run it 24/7 on a **VPS** | [`docs/deploy-vps.md`](docs/deploy-vps.md) |
 
 ## Requirements
 
@@ -78,12 +91,27 @@ The bot needs `TELEGRAM_BOT_TOKEN` and at least one AI provider key — see `.en
 ## Documentation
 
 - [`docs/setup-telegram.md`](docs/setup-telegram.md) — create the bot, get your ids, invite family.
+- [`docs/guide-android-from-scratch.md`](docs/guide-android-from-scratch.md) — the whole journey for
+  a non-technical reader: create the bot, prepare an Android phone as the server, get it running.
+- [`docs/plan-android-host.md`](docs/plan-android-host.md) — the engineering side of the same:
+  why Termux + proot, the risks, the verification notes. Scripts: [`infra/android/`](infra/android/README.md).
 - [`docs/deploy-vps.md`](docs/deploy-vps.md) — deploy the app and the database to a VPS:
   bootstrap, secrets, first deploy, rollback, restore drill.
 - [`infra/vps.md`](infra/vps.md) — the box on one page: layout, memory budget, daily commands.
 - [`docs/journal.md`](docs/journal.md) — what was built, step by step.
 - `docs/adr/` — decisions worth remembering (stack, edit permissions, backups).
 
+## Security
+
+- Secrets (`TELEGRAM_BOT_TOKEN`, AI keys, database and backup passwords) live only in `.env` /
+  `android.env` on the machine that runs the bot. Both are gitignored; only the `*.example`
+  templates are tracked. Never paste a token into an issue or a chat.
+- If a token leaks, revoke it in @BotFather (`/mybots` → your bot → *API Token* → *Revoke*) and
+  rotate the others.
+- The bot uses long polling, so the host needs **no open inbound ports**. The health endpoint binds
+  to loopback only.
+
 ## Licence
 
-Private, personal use.
+No licence has been chosen yet, so by default **all rights are reserved**: you may read the code,
+but reuse needs the author's permission. (Add a `LICENSE` file to change that.)
