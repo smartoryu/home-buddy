@@ -3,7 +3,7 @@
 #
 #   ./infra/android/harden.sh              # apply, then verify
 #   DRY_RUN=1 ./infra/android/harden.sh    # print the commands only
-#   ANDROID_SERIAL=XXXX ./infra/android/harden.sh
+#   ANDROID_SERIAL=<serial> ./infra/android/harden.sh   # only needed with several devices attached
 #
 # Safe to re-run, and meant to be: a One UI update can silently reset these (plan R2), so run it
 # again after every OS update. The Samsung-only toggles that adb cannot reach are listed in
@@ -11,7 +11,7 @@
 
 set -euo pipefail
 
-SERIAL="${ANDROID_SERIAL:-YOUR_DEVICE_SERIAL}"
+SERIAL="${ANDROID_SERIAL:-}"
 DRY_RUN="${DRY_RUN:-0}"
 PACKAGES=(com.termux com.termux.boot com.termux.api)
 
@@ -19,8 +19,19 @@ log() { printf '\033[1m== %s\033[0m\n' "$*"; }
 
 command -v adb >/dev/null 2>&1 || { echo "adb not found (brew install android-platform-tools)" >&2; exit 1; }
 
+if [ -z "$SERIAL" ]; then
+    # No serial given: use the one attached device, refuse to guess between several.
+    devices="$(adb devices | awk 'NR > 1 && $2 == "device" { print $1 }')"
+    count="$(printf '%s\n' "$devices" | grep -c . || true)"
+    if [ "$count" -ne 1 ]; then
+        echo "found $count authorised devices; set ANDROID_SERIAL=<serial> (see \`adb devices\`)" >&2
+        exit 1
+    fi
+    SERIAL="$devices"
+fi
+
 if ! adb -s "$SERIAL" get-state >/dev/null 2>&1; then
-    echo "device $SERIAL not reachable — plug it in and accept the USB debugging prompt" >&2
+    echo "device not reachable — plug it in and accept the USB debugging prompt" >&2
     exit 1
 fi
 
