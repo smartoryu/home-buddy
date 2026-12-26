@@ -1,0 +1,105 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# Install the Termux-side half of the setup from the repo checkout. Run in TERMUX, after the
+# repo is cloned inside proot (plan Phase 4):
+#
+#   sh $PREFIX/var/lib/proot-distro/installed-rootfs/debian/opt/home-buddy/infra/android/bootstrap.sh
+#
+# Termux cannot see `/opt/home-buddy`, but it can see the proot rootfs as a normal directory, so
+# the checkout is the single source of truth and this script copies from it. Safe to re-run
+# (after every deploy that touches infra/android/): files are overwritten, android.env is not.
+#
+# What it installs:
+#   runit services  postgres, crond, bot        → $PREFIX/var/service/   (sshd comes from openssh)
+#   boot hook                                    → ~/.termux/boot/start-services
+#   commands        hb-watchdog hb-backup home-buddy-deploy → ~/bin/
+#   crontab         watchdog every 2 min, backup 02:30 daily
+#   config          android.env (first run only)  → ~/.config/home-buddy/ (chmod 600)
+
+set -eu
+
+PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
+HOME_DIR="${HOME:-/data/data/com.termux/files/home}"
+HB_ROOTFS="${HB_ROOTFS:-$PREFIX/var/lib/proot-distro/installed-rootfs/debian}"
+SRC="${HB_SRC:-$HB_ROOTFS/opt/home-buddy/infra/android}"
+SVDIR="${SVDIR:-$PREFIX/var/service}"
+PGDATA="$PREFIX/var/lib/postgresql"
+CONF_DIR="$HOME_DIR/.config/home-buddy"
+
+log() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
+warn() { printf '\033[33m!! %s\033[0m\n' "$*"; }
+
+[ -d "$SRC" ] || { echo "bootstrap: $SRC not found — clone the repo inside proot first (Phase 4)" >&2; exit 1; }
+command -v sv >/dev/null 2>&1 || { echo "bootstrap: install termux-services first (pkg install termux-services)" >&2; exit 1; }
+
+log "runit services → $SVDIR"
+mkdir -p "$SVDIR"
+for name in postgres crond bot; do
+    dest="$SVDIR/$name"
+    mkdir -p "$dest"
+    install -m 755 "$SRC/sv/$name/run" "$dest/run"
+    if [ -d "$SRC/sv/$name/log" ]; then
+        mkdir -p "$dest/log"
+        install -m 755 "$SRC/sv/$name/log/run" "$dest/log/run"
+    fi
+done
+
+# A service with a `down` file is installed but not started. Hold back the two that cannot work
+# yet rather than letting them crash-loop.
+if [ -f "$PGDATA/PG_VERSION" ]; then
+    rm -f "$SVDIR/postgres/down"
+else
+    touch "$SVDIR/postgres/down"
+    warn "postgres: no cluster at $PGDATA yet (Phase 3: initdb) — service left down"
+fi
+rm -f "$SVDIR/crond/down"
+if [ -f "$HB_ROOTFS/opt/home-buddy/.env" ]; then
+    rm -f "$SVDIR/bot/down"
+else
+    touch "$SVDIR/bot/down"
+    warn "bot: /opt/home-buddy/.env is missing (Phase 4) — service left down"
+fi
+
+log "boot hook"
+mkdir -p "$HOME_DIR/.termux/boot"
+install -m 755 "$SRC/boot/start-services" "$HOME_DIR/.termux/boot/start-services"
+
+log "commands → ~/bin"
+mkdir -p "$HOME_DIR/bin" "$HOME_DIR/logs"
+install -m 755 "$SRC/watchdog.sh" "$HOME_DIR/bin/hb-watchdog"
+install -m 755 "$SRC/backup.sh" "$HOME_DIR/bin/hb-backup"
+install -m 755 "$SRC/deploy.sh" "$HOME_DIR/bin/home-buddy-deploy"
+
+log "config"
+mkdir -p "$CONF_DIR"
+chmod 700 "$CONF_DIR"
+if [ -f "$CONF_DIR/android.env" ]; then
+    echo "keeping existing $CONF_DIR/android.env"
+else
+    install -m 600 "$SRC/android.env.example" "$CONF_DIR/android.env"
+    warn "fill in $CONF_DIR/android.env (PGPASSWORD, RESTIC_*, HC_*) — watchdog and backup need it"
+fi
+chmod 600 "$CONF_DIR/android.env"
+
+log "crontab"
+# Replace only our own block; anything else in the user's crontab is kept.
+existing="$(crontab -l 2>/dev/null | sed '/^# BEGIN home-buddy/,/^# END home-buddy/d' || true)"
+{
+    [ -n "$existing" ] && printf '%s\n' "$existing"
+    cat <<EOF
+# BEGIN home-buddy (managed by infra/android/bootstrap.sh — edit there)
+PATH=$PREFIX/bin:$HOME_DIR/bin
+TZ=Asia/Jakarta
+*/2 * * * * $HOME_DIR/bin/hb-watchdog >> $HOME_DIR/logs/watchdog.log 2>&1
+30 2 * * * $HOME_DIR/bin/hb-backup >> $HOME_DIR/logs/backup.log 2>&1
+# END home-buddy
+EOF
+} | crontab -
+crontab -l | sed -n '/^# BEGIN home-buddy/,/^# END home-buddy/p'
+
+log "done"
+cat <<EOF
+runit picks new services up within ~5 s if it is running. If it is not (first run):
+  . $PREFIX/etc/profile.d/start-services.sh
+Then check:
+  sv status postgres bot crond sshd
+EOF
