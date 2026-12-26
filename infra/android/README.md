@@ -32,13 +32,17 @@ Postgres, runit, cron and the scripts run **natively in Termux**. The checkout l
 From the Mac, over Tailscale (`Host hb-phone` in `~/.ssh/config`):
 
 ```sh
-ssh hb-phone sv status postgres bot crond sshd     # all should say "run"
-ssh hb-phone tail -f '~/logs/bot/current'          # live bot log
-ssh hb-phone sv restart bot
-ssh hb-phone hb-backup                             # backup now
-ssh hb-phone home-buddy-deploy v0.4.0              # ship a tag
-ssh hb-phone 'tail ~/logs/watchdog.log'            # only has lines when something was wrong
+# Non-interactive ssh has neither SVDIR nor ~/bin on PATH, hence the prefix:
+P='export SVDIR=$PREFIX/var/service PATH=$HOME/bin:$PATH;'
+ssh hb-phone "$P sv status postgres bot crond sshd"   # "run" everywhere; bot "down" until cutover
+ssh hb-phone "$P sv restart bot"
+ssh hb-phone "$P hb-backup"                           # backup now
+ssh hb-phone "$P home-buddy-deploy v0.4.0"            # ship a tag
+ssh hb-phone 'tail -f ~/logs/bot/current'             # live bot log
+ssh hb-phone 'tail ~/logs/watchdog.log'               # only has lines when something was wrong
 ```
+
+Cron and `deploy.sh` set `SVDIR` themselves; this only matters for your own ssh sessions.
 
 ## First-time order
 
