@@ -59,7 +59,7 @@ def check_database(dsn: str | None = None) -> tuple[bool, str]:
                 "select count(*) from information_schema.tables where table_schema = 'public'"
             )
             tables = int(cur.fetchone()[0])
-            cur.execute("select version from alembic_version")
+            cur.execute("select version_num from alembic_version")
             version = cur.fetchone()
         if tables < 10:
             return False, f"only {tables} tables — migrations did not run"

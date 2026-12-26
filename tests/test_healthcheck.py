@@ -47,3 +47,45 @@ def test_main_with_nothing_requested_falls_back_to_http(monkeypatch) -> None:  #
 def test_main_returns_nonzero_when_a_check_fails(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     monkeypatch.setattr(healthcheck, "check_database", lambda *_a, **_k: (False, "nope"))
     assert healthcheck.main(["--db"]) == 1
+
+
+def test_database_check_reads_alembics_real_column(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Alembic stores the revision in `alembic_version.version_num`, not `version`.
+
+    A stub connection records the SQL: querying the wrong column fails on a real database but
+    passes any test that never talks to one, so assert on the statement itself.
+    """
+    import psycopg
+
+    executed: list[str] = []
+
+    class _Cursor:
+        def __enter__(self):  # type: ignore[no-untyped-def]
+            return self
+
+        def __exit__(self, *_exc):  # type: ignore[no-untyped-def]
+            return False
+
+        def execute(self, sql: str) -> None:
+            executed.append(sql)
+
+        def fetchone(self):  # type: ignore[no-untyped-def]
+            return (14,) if "information_schema" in executed[-1] else ("0002",)
+
+    class _Connection:
+        def __enter__(self):  # type: ignore[no-untyped-def]
+            return self
+
+        def __exit__(self, *_exc):  # type: ignore[no-untyped-def]
+            return False
+
+        def cursor(self) -> _Cursor:
+            return _Cursor()
+
+    monkeypatch.setattr(psycopg, "connect", lambda *_a, **_k: _Connection())
+
+    ok, detail = healthcheck.check_database("postgresql+psycopg://u:p@h/db")
+
+    assert ok, detail
+    assert "alembic 0002" in detail
+    assert any("version_num" in sql for sql in executed)
