@@ -32,17 +32,17 @@ Postgres, runit, cron and the scripts run **natively in Termux**. The checkout l
 From the Mac, over Tailscale (`Host hb-phone` in `~/.ssh/config`):
 
 ```sh
-# Non-interactive ssh has neither SVDIR nor ~/bin on PATH, hence the prefix:
-P='export SVDIR=$PREFIX/var/service PATH=$HOME/bin:$PATH;'
-ssh hb-phone "$P sv status postgres bot crond sshd"   # "run" everywhere; bot "down" until cutover
-ssh hb-phone "$P sv restart bot"
-ssh hb-phone "$P hb-backup"                           # backup now
-ssh hb-phone "$P home-buddy-deploy v0.4.0"            # ship a tag
-ssh hb-phone 'tail -f ~/logs/bot/current'             # live bot log
-ssh hb-phone 'tail ~/logs/watchdog.log'               # only has lines when something was wrong
+ssh hb-phone                                  # interactive: sv, hb-backup, home-buddy-deploy all just work
+# one-shot commands need a login shell (a bare `ssh hb-phone sv status bot` fails: no SVDIR):
+ssh hb-phone 'bash -lc "sv status postgres bot crond sshd"'   # "run" everywhere; bot "down" until cutover
+ssh hb-phone 'bash -lc "sv restart bot"'
+ssh hb-phone 'bash -lc "hb-backup"'                           # backup now
+ssh hb-phone 'bash -lc "home-buddy-deploy v0.4.0"'            # ship a tag
+ssh hb-phone 'tail -f ~/logs/bot/current'                     # live bot log (no login shell needed)
+ssh hb-phone 'tail ~/logs/watchdog.log'                       # only has lines when something was wrong
 ```
 
-Cron and `deploy.sh` set `SVDIR` themselves; this only matters for your own ssh sessions.
+Cron and `deploy.sh` set `SVDIR` themselves; the login-shell wrapper only matters for your own ssh use.
 
 ## First-time order
 

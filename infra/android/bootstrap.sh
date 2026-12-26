@@ -93,8 +93,9 @@ install -m 755 "$SRC/backup.sh" "$HOME_DIR/bin/hb-backup"
 install -m 755 "$SRC/deploy.sh" "$HOME_DIR/bin/home-buddy-deploy"
 
 log "shell environment"
-# Non-interactive ssh (`ssh phone sv status bot`) has neither SVDIR nor ~/bin on PATH, which makes
-# every command fail with "unable to change to service directory" / "command not found".
+# Login shells (an interactive ssh session, or `ssh phone 'bash -lc "sv status bot"'`) get SVDIR and
+# ~/bin on PATH from here. A bare `ssh phone sv status bot` does not read either file on Termux
+# and fails with "unable to change to service directory" - wrap it in `bash -lc`.
 for rc in "$HOME_DIR/.bashrc" "$HOME_DIR/.profile"; do
     touch "$rc"
     sed -i '/^# BEGIN home-buddy shell/,/^# END home-buddy shell/d' "$rc"
