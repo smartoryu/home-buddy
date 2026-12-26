@@ -10,10 +10,11 @@
 # (after every deploy that touches infra/android/): files are overwritten, android.env is not.
 #
 # What it installs:
-#   runit services  postgres, crond, bot        → $PREFIX/var/service/   (sshd comes from openssh)
+#   runit services  postgres, crond, bot        → $PREFIX/var/service/   (sshd's own service is just switched on)
 #   boot hook                                    → ~/.termux/boot/start-services
 #   commands        hb-watchdog hb-backup home-buddy-deploy → ~/bin/
 #   crontab         watchdog every 2 min, backup 02:30 daily
+#   shell           SVDIR + ~/bin on PATH for ssh and login shells (~/.bashrc, ~/.profile)
 #   config          android.env (first run only)  → ~/.config/home-buddy/ (chmod 600)
 
 set -eu
@@ -61,6 +62,14 @@ else
     warn "postgres: no cluster at $PGDATA yet (Phase 3: initdb) — service left down"
 fi
 rm -f "$SVDIR/crond/down"
+# sshd's service file ships with the openssh/termux-services packages; just make sure it is on so
+# remote access comes back after a reboot. (If you started `sshd` by hand earlier, the service
+# cannot bind the port until that copy is gone: `pkill sshd`, then reconnect.)
+if [ -d "$SVDIR/sshd" ]; then
+    rm -f "$SVDIR/sshd/down"
+else
+    warn "sshd: no service found (pkg install openssh termux-services) - remote access will not survive a reboot"
+fi
 BOT_ENV="$HB_ROOTFS/opt/home-buddy/.env"
 if [ ! -f "$BOT_ENV" ]; then
     touch "$SVDIR/bot/down"
@@ -82,6 +91,20 @@ mkdir -p "$HOME_DIR/bin" "$HOME_DIR/logs"
 install -m 755 "$SRC/watchdog.sh" "$HOME_DIR/bin/hb-watchdog"
 install -m 755 "$SRC/backup.sh" "$HOME_DIR/bin/hb-backup"
 install -m 755 "$SRC/deploy.sh" "$HOME_DIR/bin/home-buddy-deploy"
+
+log "shell environment"
+# Non-interactive ssh (`ssh phone sv status bot`) has neither SVDIR nor ~/bin on PATH, which makes
+# every command fail with "unable to change to service directory" / "command not found".
+for rc in "$HOME_DIR/.bashrc" "$HOME_DIR/.profile"; do
+    touch "$rc"
+    sed -i '/^# BEGIN home-buddy shell/,/^# END home-buddy shell/d' "$rc"
+    cat >> "$rc" <<EOF
+# BEGIN home-buddy shell
+export SVDIR="$SVDIR"
+case ":\$PATH:" in *":$HOME_DIR/bin:"*) ;; *) export PATH="\$PATH:$HOME_DIR/bin" ;; esac
+# END home-buddy shell
+EOF
+done
 
 log "config"
 mkdir -p "$CONF_DIR"
