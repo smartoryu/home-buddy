@@ -49,3 +49,9 @@ healthz.sock
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.json
+
+# --- android host ------------------------------------------------------------
+# Real per-phone config and local artefacts; only the *.example template is tracked.
+android.env
+*.dump
+*.bundle
