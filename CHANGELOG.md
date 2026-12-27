@@ -14,6 +14,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **infra:** Never let the watchdog start a bot that was stopped on purpose
 - **infra:** Pick the attached Android device instead of hardcoding a serial
 - **infra:** Stop the bot properly, because proot swallows SIGTERM
+- **infra:** Detect a bot restart by its start time, not by its uptime
 
 
 ### Chores
