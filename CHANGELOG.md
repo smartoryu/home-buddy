@@ -85,6 +85,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **finance-bot:** Prove the text handler wires the batch path
 - **infra:** Cover when the alerting scripts send a message
 - **infra:** Cover hb-set-ai-key against a mock provider
+- **infra:** Use obviously fake keys so gitleaks stops flagging the fixtures
 
 
 
