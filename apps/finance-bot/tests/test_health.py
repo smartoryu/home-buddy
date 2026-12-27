@@ -6,6 +6,7 @@ import json
 import time
 from typing import Any
 
+from finance_bot import __version__
 from finance_bot.health import ServiceState, build_handler, database_check
 
 
@@ -29,7 +30,7 @@ async def test_healthy() -> None:
     assert body["status"] == "ok"
     assert body["database"] is True
     assert body["telegram"] is True  # no state object means "not tracked, assume fine"
-    assert body["version"] == "0.1.0"
+    assert body["version"] == __version__
     assert body["uptime_seconds"] >= 0
 
 
