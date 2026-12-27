@@ -15,6 +15,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **infra:** Pick the attached Android device instead of hardcoding a serial
 - **infra:** Stop the bot properly, because proot swallows SIGTERM
 - **infra:** Detect a bot restart by its start time, not by its uptime
+- **infra:** Stay quiet on the watchdog's first run
 
 
 ### Chores
@@ -37,6 +38,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - Refresh the root README for a public repo
 - Add a beginner's guide to running the bot on an Android phone
 - Record the proot signal finding and the kill-test results from the phone
+- Describe the built-in alerts and the daily summary
 
 
 ### Features
