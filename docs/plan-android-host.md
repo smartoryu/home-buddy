@@ -35,7 +35,7 @@ Android (no root)
     │   ├── sv postgres   → native Termux postgresql, 127.0.0.1:5432 only
     │   ├── sv bot        → proot-distro Debian → uv venv (Python 3.14) → `finance-bot`
     │   ├── sv sshd       → openssh on :8022, key-only, reached through Tailscale
-    │   └── sv crond      → watchdog (every 2 min), nightly pg_dump + restic backup
+    │   └── sv crond      → watchdog (every 2 min), nightly encrypted pg_dump → Telegram
     └── Tailscale (Android app), for remote SSH from the Mac
 Alerts: hb-watchdog / hb-digest message you through the bot itself (no outside service)
 ```
@@ -53,7 +53,7 @@ Alerts: hb-watchdog / hb-digest message you through the bot itself (no outside s
    - **Migrate**: dump from the VPS, restore on the phone, stop the VPS bot, start the phone bot.
    - **Fresh**: phone only, empty database.
    - **Staging**: create a second bot with @BotFather and test on the phone first. **Recommended.**
-2. **Backup target**: keep the existing restic repo (B2 or S3) from `.env`. Off-device backup is required, because phones get lost, dropped, or factory-reset.
+2. **Backup target**: an encrypted nightly file in your Telegram chat (no account needed); a restic storage service is an optional second copy. Off-device backup is required, because phones get lost, dropped, or factory-reset.
 3. **Reboot policy**: see risk R1. One physical unlock after a power blip is acceptable because this is a secondary phone that stays at home.
 
 ### Phase 1: harden Android against killing Termux (on the phone + adb, 15 min)
@@ -148,7 +148,9 @@ The scripts are written and shellchecked; full reference in [`infra/android/READ
 | `in-repo.sh` | proot | `cd` into the checkout, export `.env` (the AI keys and alembic's `DATABASE_URL` come from `os.environ`, which Docker's `env_file` did on the VPS), `TZ=Asia/Jakarta`, then `exec` the command. Used for the bot, migrations and the health check |
 | `boot/start-services` | Termux | goes in `~/.termux/boot/`: `termux-wake-lock; . $PREFIX/etc/profile.d/start-services.sh` |
 | `watchdog.sh` | Termux | cron, every 2 min: curl `/healthz`. On 3 failures in a row → `sv restart bot`. Messages you (hb-notify) about each real problem: bot down/restarted/crashed, temp > 45 °C, unplugged, low storage, reboot |
-| `backup.sh` | Termux | thin wrapper that runs the repo's own `infra/backup.sh` (pg_dump → restic → forget; one procedure for VPS and phone) with `android.env`, a message when it fails, and pruning of stale local dumps |
+| `backup.sh` | Termux | encrypted Telegram backup (pg_dump → check → age → your chat) and, if configured, the repo's own `infra/backup.sh` (restic, one procedure for VPS and phone); messages you when it fails |
+| `restore.sh` | Termux | `hb-restore-drill`: restore a dump into a scratch database and compare with the live one |
+| `set-backup-key.sh` | Termux | `hb-set-backup-key`: choose the age public key; refuses a private key |
 | `deploy.sh` | Termux | installed as `home-buddy-deploy`: backup → `git checkout <ref>` → `uv sync --frozen` → `alembic upgrade head` → `sv restart bot` → health check (including `--db`). On failure it restores the previous commit; it cannot undo a migration that already ran |
 | `harden.sh` | Mac | the Phase-1 adb commands, idempotent, with `DRY_RUN=1` and a verify step; re-run after every One UI update |
 | `bootstrap.sh` | Termux | installs the services, boot hook, `hb-watchdog` / `hb-backup` / `home-buddy-deploy` commands, `android.env` and the crontab block from the repo checkout; holds back `postgres` and `bot` (a `down` file) until the cluster and `.env` exist |
@@ -177,10 +179,15 @@ The scripts are written and shellchecked; full reference in [`infra/android/READ
 
 **Metrics / dashboards: none.** The daily digest carries the numbers that matter (uptime, restarts, transactions, DB size, battery, storage).
 
-**Backups (not set up yet).**
-- Run `backup.sh` by hand once, then **run a restore drill**: restore the latest snapshot into a scratch database (`createdb hb_restore_test`) and compare row counts. This is the same rule as ADR 0003.
+**Backups (built and tested on the phone; the real key is yours to set).** Backblaze B2 was the first idea, but a nightly dump is ~40 KB, so a storage service is more machinery than the job needs. Free alternatives were compared (Cloudflare R2 10 GB, Google Drive 15 GB via rclone, Koofr 10 GB, Oracle Always Free; Storj is a 30-day trial and IDrive e2 is paid) and the chosen default needs none of them:
 
-**Done when:** the restore drill passes. Alerts were verified by forcing each condition (hot battery, unplugged charger, bot stopped, bot killed) and receiving the message.
+- `hb-backup` (02:30): `pg_dump` → checked with `pg_restore --list` → encrypted with **age** to a *public* key → sent to your Telegram chat as a document, silently, with its sha256 in the caption. The phone only ever holds the public key (`hb-set-backup-key` refuses a pasted private key), so a stolen phone or a reader of the chat cannot open a backup; only the private key, kept off the phone, can. Several recipients are allowed so a spare key works. It refuses anything over 45 MB (Telegram's bot limit is 50 MB) and tells you to use restic instead.
+- The restic destination (`RESTIC_REPOSITORY`, any S3-compatible service) remains as an optional, independent second copy; both can run together.
+- With neither configured it does nothing, because an unencrypted dump lying on the phone is not a backup. A success is recorded; the watchdog alerts when none has succeeded for 36 h (which also catches cron not running) and the 08:00 summary shows the last backup's age.
+- `hb-restore-drill` restores a dump into a throwaway database and compares every table with the live one. Differences from rows added after the backup are shown, not failed; a missing table or a failed restore is.
+- Verified on the phone with a throwaway key pair: the uploaded file carries the age header and contains neither the dump magic nor a table name; a second key fails to open it; the right key restores all 14 tables with matching counts; the scratch database is dropped. Limits: Telegram stores the files but gives no retention control, and losing the private key makes every backup unreadable.
+
+**Done when:** the restore drill passes (it did, with a throwaway key; repeat it with your real key and a real downloaded backup). Alerts were verified by forcing each condition (hot battery, unplugged charger, bot stopped, bot killed) and receiving the message.
 
 ### Phase 7: deploy flow + cutover
 - **Deploy from the Mac:** `ssh hb-phone home-buddy-deploy v0.x.y` (installed by `bootstrap.sh`; takes a tag, sha, or `origin/<branch>`). Re-run `bootstrap.sh` after a deploy that changes anything under `infra/android/`.
@@ -196,7 +203,7 @@ The scripts are written and shellchecked; full reference in [`infra/android/READ
 | R2 | One UI updates reset the phantom-process or battery settings | Silent kills | Keep the Phase 1 adb commands in `infra/android/harden.sh` and re-run after every OS update. The watchdog's alerts and the 08:00 summary catch it. |
 | R3 | Battery swelling from 24/7 charging | Fire or hardware risk | 90% charge limit (already set), temperature alert, keep it out of direct sun and not under pillows, inspect it monthly. 292 cycles is fine for now. |
 | R4 | Home internet or power outage | Downtime | Long polling resumes on its own (startup network retry was added in 53ba46a). Telegram retains unconfirmed updates ~24 h, so a short outage loses no expense messages. No alert can leave the phone while it is offline; the missing 08:00 summary is the signal. Acceptable for a household bot. |
-| R5 | Phone lost, stolen, or broken | Data loss | Nightly off-device restic backup with a restore drill. RPO 24 h, same as ADR 0003. |
+| R5 | Phone lost, stolen, or broken | Data loss | Nightly encrypted backup to your Telegram chat (and optionally a storage service), a restore drill, and a stale-backup alert. RPO 24 h, same as ADR 0003. The private key must be stored safely off the phone. |
 | R6 | Two bots polling one token | `409 Conflict`, missed updates | Phase 0 decision. Never start the phone bot while the VPS bot runs, except with a staging token. |
 | R7 | proot overhead | Somewhat slower Python | Not significant: the work is I/O-bound (Telegram/AI HTTP). Postgres runs natively. |
 | R8 | Secrets on the phone | `.env` exposure | `chmod 600`, encrypted phone storage (default), sshd key-only, access only over Tailscale. Bind sshd to the Tailscale IP only (`ListenAddress 100.x.x.x`), otherwise it listens on `0.0.0.0:8022` and is reachable from the whole LAN. |

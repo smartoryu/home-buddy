@@ -24,7 +24,9 @@ Postgres, runit, cron and the scripts run **natively in Termux**. The checkout l
 | `notify.sh` | Termux | `~/bin/hb-notify` | `hb-notify "text"`: message you via the bot (token + id from its `.env`) and/or ntfy. |
 | `digest.sh` | Termux | `~/bin/hb-digest` | Cron 08:00: daily summary. Not arriving = the phone is offline. `--print` to preview. |
 | `set-ai-key.sh` | Termux | `~/bin/hb-set-ai-key` | Add/replace/remove an AI provider key in the bot's `.env`: checks it with the provider first (a rejected key is never saved), writes atomically (mode 600), restarts the bot and confirms AI is on. No argument = list. |
-| `backup.sh` | Termux | `~/bin/hb-backup` | Wraps `infra/backup.sh` (pg_dump → restic) with config; messages you if it fails. |
+| `backup.sh` | Termux | `~/bin/hb-backup` | Nightly 02:30: pg_dump → checked → encrypted with `age` to your **public** key → sent to your Telegram chat. Also runs `infra/backup.sh` (restic) if `RESTIC_REPOSITORY` is set. Messages you if it fails; `--keep` leaves the encrypted file. |
+| `set-backup-key.sh` | Termux | `~/bin/hb-set-backup-key` | Choose the age public key (refuses a private key, never prints it). |
+| `restore.sh` | Termux | `~/bin/hb-restore-drill` | Restore a dump into a throwaway database and compare every table with the live one. Decrypting needs the private key, which is not on the phone. |
 | `deploy.sh` | Termux | `~/bin/home-buddy-deploy` | backup → checkout → `uv sync` → migrate → restart → health → rollback on failure. |
 | `android.env.example` | — | `~/.config/home-buddy/android.env` | Config for the three commands above (not the bot's `.env`). |
 
@@ -39,7 +41,7 @@ ssh hb-phone                                  # interactive: sv, hb-backup, home
 # one-shot commands need a login shell (a bare `ssh hb-phone sv status bot` fails: no SVDIR):
 ssh hb-phone 'bash -lc "sv status postgres bot crond sshd"'   # "run" everywhere; bot "down" until cutover
 ssh hb-phone 'bash -lc "sv restart bot"'
-ssh hb-phone 'bash -lc "hb-backup"'                           # backup now
+ssh hb-phone 'bash -lc "hb-backup"'                           # backup now (a file lands in your Telegram chat)
 ssh hb-phone 'bash -lc "home-buddy-deploy v0.4.0"'            # ship a tag
 ssh hb-phone 'tail -f ~/logs/bot/current'                     # live bot log (no login shell needed)
 ssh hb-phone 'tail ~/logs/watchdog.log'                       # only has lines when something was wrong

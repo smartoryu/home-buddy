@@ -40,8 +40,11 @@ programmer. You do need patience and the ability to copy and paste.
 > - chatting with the bot in Telegram (Part 12). The bot itself has been started with a real token
 >   and verified healthy, and the "force-quit and it comes back" tests passed, but the chat steps
 >   (`/start`, saving an expense, `/laporan`) were not walked through;
-> - the online backup service (Part 13.2). The alerts and the daily summary (Part 13.1) *were*
->   tested on the phone: each message type was triggered for real;
+> - the *real* private key and a backup restored on a *new* phone (Part 13.2 and
+>   "Restoring after a disaster"). The backup itself was tested on the phone: a real encrypted file
+>   reached Telegram, the wrong key was refused, the right key opened it, and it restored into a
+>   scratch database with every table matching. The alerts and the daily summary (Part 13.1) were
+>   tested too: each message type was triggered for real;
 > - how the phone behaves after a reboot;
 > - **Part 7 as written.** The author connected through the USB cable with a key instead of the
 >   Wi-Fi + password route described here. The commands are standard Termux/OpenSSH ones, but that
@@ -105,7 +108,7 @@ internet reaches *in* to your phone, so you do not open any "ports" on your rout
 - [ ] A **Telegram** account.
 - [ ] A **GitHub** account is *not* required — the code is public.
 - [ ] *(Optional, Part 2)* an account with an AI service, for reading receipt photos.
-- [ ] *(Recommended, Part 13)* a free account at **Backblaze** (backups). Alerts need no account.
+- [ ] Alerts and backups need **no extra account**: they use the Telegram bot you create in Part 1.
 
 **Where the code is:** <https://github.com/smartoryu/home-buddy>
 
@@ -764,9 +767,9 @@ The full command list: send `/help`. Full explanations: [`docs/setup-telegram.md
 ## Part 13 — Alerts and backups
 
 **What happens when something breaks?** Two things protect you. **Alerts** tell you quickly that
-something is wrong. **Backups** make sure you can recover. Alerts work out of the box, with no extra
-account. Backups need a free online storage account and are strongly recommended before you rely on
-the bot.
+something is wrong. **Backups** make sure you can recover. Both work through the Telegram bot you
+already have, with no extra account. Set up the backup (13.2) before you rely on the bot: until
+then the phone holds the only copy of your data.
 
 ### 13.1 Alerts — the phone messages you on Telegram
 
@@ -825,42 +828,97 @@ Telegram, install the free **ntfy** app (<https://ntfy.sh>), subscribe to a **lo
 name** that nobody could guess (anyone who knows the name can read your alerts), and put the same
 name in `android.env` as `NTFY_TOPIC=your-long-random-name`.
 
-### 13.2 Backups — a nightly copy kept somewhere else
+### 13.2 Backups — an encrypted copy in your Telegram chat every night
 
-The phone makes a copy of the database every night at 02:30 and uploads it, encrypted, to online
-storage. The tool is **restic**; the storage can be any "S3-compatible" service. **Backblaze B2** has
-a free tier (10 GB, far more than you need).
+**What it does.** Every night at 02:30 the phone copies the database, **locks the copy with a
+code only you hold**, and sends the locked file to you in Telegram as a document, silently. If the
+phone is lost or breaks, the latest file is in your chat, and your expenses can be restored from it.
+Telegram keeps the files, and a day's file is tiny (about 40 KB today).
 
-1. Create a free account at <https://www.backblaze.com/b2>. Create a **bucket** (a storage
-   container) — keep it **private**. Create an **application key** limited to that bucket, and
-   copy its two values (*keyID* and *applicationKey*; the latter is shown once).
-2. 🔗 Edit the phone's settings file:
+**Why locked?** The file holds your family's finances, and a chat is not a vault. It is locked with
+a tool called **age**, using a **pair of keys**:
+- the **public key** can only *lock*. It is safe to put on the phone and even to show people;
+- the **private key** can *unlock*. It stays **with you and never touches the phone**.
+
+So neither a stolen phone nor someone reading your chat can open a backup. Only you can.
+
+> **If you lose the private key, every backup becomes unreadable, for everyone, forever.** Keep two
+> copies: one in your password manager and one printed or on a USB stick somewhere safe.
+
+**Step 1 — make your key pair** (🖥️ on the computer, not the phone):
+```bash
+brew install age                 # Mac. On Linux/WSL: sudo apt install age
+age-keygen -o hb-backup-key.txt
+```
+It prints a line like `Public key: age1…`. That line is the public key. (Newer versions make a very
+long one, a couple of thousand characters. That is normal.) The file `hb-backup-key.txt` holds the
+private key: **move it into your password manager now** and then delete it from the computer.
+
+**Step 2 — tell the phone the public key** (🔗 on the phone, through the computer). Paste only the
+part that starts with `age1`:
+```bash
+hb-set-backup-key age1...your-public-key...
+```
+It refuses a private key if you paste one by mistake (the one starting `AGE-SECRET-KEY`).
+
+**Step 3 — try it now instead of waiting until 02:30:**
+```bash
+hb-backup
+```
+**What you should see:** `telegram: delivered`, and a file named `homebuddy-….dump.age` arrives in your
+chat with the bot, with a caption saying it is encrypted. The first line of the next 08:00 summary
+will then say `Backups (Telegram): last OK …`.
+
+**Step 4 — practise a restore.** *A backup you have never restored is only a hope.* Download the file
+from Telegram to your computer, then:
+```bash
+age -d -i hb-backup-key.txt homebuddy-….dump.age > homebuddy.dump     # unlock it with the private key
+scp -P 8022 homebuddy.dump <YOUR_TERMUX_USERNAME>@<YOUR_PHONE_IP>:~/
+ssh hb-phone 'bash -lc "hb-restore-drill ~/homebuddy.dump"'
+```
+The drill restores the file into a throwaway database (never the real one), lists every table with
+its number of rows in the backup and in the live database, and ends with `RESULT: OK`. A few rows
+that differ are normal if you recorded something after the backup was taken. Then delete the
+unlocked copy: `rm homebuddy.dump` on the computer, and `rm ~/homebuddy.dump` on the phone.
+
+**If a backup fails or stops arriving**, you get a 🔴 message. The phone also warns you if no backup has
+succeeded for 36 hours, which catches the case where the job never ran at all.
+
+**A second copy, somewhere else (optional).** For two independent copies you can *also* use a
+storage service such as Backblaze B2 or Cloudflare R2 (both have free tiers) through a tool called
+**restic**. Put `RESTIC_REPOSITORY`, `RESTIC_PASSWORD` and the service's keys in
+`~/.config/home-buddy/android.env` (the file explains each), run `restic init` once, and `hb-backup`
+then uses both. Skip this if the Telegram copy is enough for you.
+
+### Restoring after a disaster
+
+Use this when the phone is lost or broken and you are setting up a new one.
+
+1. Set up the new phone through **Part 11** (database, bot software, `.env`, services). When you
+   reach Part 10.1, you can skip the *seed* step; the backup contains everything.
+2. 🖥️ From your Telegram chat, download the **newest** `….dump.age` file to your computer and
+   unlock it with your private key (kept in your password manager):
    ```bash
-   nano ~/.config/home-buddy/android.env
+   age -d -i hb-backup-key.txt homebuddy-….dump.age > homebuddy.dump
+   scp -P 8022 homebuddy.dump <YOUR_TERMUX_USERNAME>@<YOUR_PHONE_IP>:~/
    ```
-   Fill in (use your own values; choose a **long random `RESTIC_PASSWORD` and store it in your
-   password manager — without it the backups cannot be opened**):
-   ```
-   RESTIC_REPOSITORY=b2:<YOUR_BUCKET_NAME>:home-buddy
-   RESTIC_PASSWORD=<A_LONG_RANDOM_PASSWORD>
-   B2_ACCOUNT_ID=<keyID>
-   B2_ACCOUNT_KEY=<applicationKey>
-   ```
-   Save (<kbd>Ctrl</kbd>+<kbd>O</kbd>, Enter, <kbd>Ctrl</kbd>+<kbd>X</kbd>). (`PGPASSWORD` is already
-   filled in.)
-3. Create the backup storage and run the first backup by hand:
+3. 🔗 On the phone, stop the bot, load the backup into the database, and start the bot again:
    ```bash
-   set -a; . ~/.config/home-buddy/android.env; set +a
-   restic init
-   hb-backup
+   sv down bot
+   PGPASSWORD=$(cat ~/.config/home-buddy/pg-password) pg_restore --clean --if-exists --no-owner \
+       --single-transaction --exit-on-error -h 127.0.0.1 -U homebuddy -d homebuddy ~/homebuddy.dump
+   sv up bot
+   rm ~/homebuddy.dump
    ```
-4. **Practise a restore** — a backup you have never restored is only a hope.
-   ```bash
-   set -a; . ~/.config/home-buddy/android.env; set +a
-   restic snapshots
-   ```
-   You should see your backup listed. (The full restore routine, with a scratch database, is in
-   [`docs/deploy-vps.md`](deploy-vps.md) under *Restore*.)
+   `--single-transaction` means it is all-or-nothing: if anything goes wrong, nothing changes.
+4. In Telegram send `/laporan` and check the totals look right. Then run `hb-backup` once so the new
+   phone makes its own first backup.
+
+> **Same bot or a new one.** The people and the household in a backup are tied to Telegram user
+> numbers, not to the bot, so a new bot (a new token in `.env`) should work too. Everyone just chats
+> with the new bot instead.
+
+---
 
 ## Part 14 — Everyday use
 
@@ -873,7 +931,9 @@ a free tier (10 GB, far more than you need).
 | Restart the bot | `sv restart bot` |
 | Stop the bot on purpose | `sv down bot` *(the watchdog will not restart it)* |
 | Start it again | `sv up bot` |
-| Back up right now | `hb-backup` |
+| Back up right now | `hb-backup` *(a file arrives in your Telegram chat)* |
+| Check a backup really restores | `hb-restore-drill <file>` *(Part 13.2)* |
+| Change the backup key | `hb-set-backup-key age1…` *(`--remove` turns it off)* |
 | Update to the newest version | `home-buddy-deploy origin/main` *(backs up first, updates, and rolls the program back if the new version does not start)* |
 | See watchdog warnings | `cat ~/logs/watchdog.log` *(empty = no problems)* |
 | Add or change the AI key | `hb-set-ai-key deepseek` *(Part 11.3)* |
@@ -958,6 +1018,7 @@ to the phone:
 | Word | Plain-English meaning |
 | --- | --- |
 | **adb** | *Android Debug Bridge*. A computer program that sends instructions to a phone over a USB cable. |
+| **age / encryption** | A tool that locks a file so only the holder of the matching key can open it. *Encryption* is that locking. |
 | **AI model / provider** | A program that "understands" text and images, run as a paid online service by a company (the *provider*). |
 | **API / API key** | The way one program talks to another. An *API key* is the secret password that proves you may use a service. |
 | **APK** | The file format of an installable Android app. |
@@ -984,6 +1045,7 @@ to the phone:
 | **Package** | One installable program or library (`pkg install` installs packages). |
 | **Postgres / PostgreSQL** | The free database program we use. |
 | **proot** | A tool that lets a Linux system run inside Android's Termux without special permissions. |
+| **Public key / private key** | A matched pair. The public key can only lock things and is safe to share; the private key unlocks them and must stay secret. |
 | **Python** | The programming language the bot is written in. |
 | **Rooting** | Unlocking an Android phone's deepest controls. Risky; **not** needed here. |
 | **runit / service** | The supervisor that starts programs, restarts them if they crash, and starts them at boot. Each supervised program is a *service*. |
