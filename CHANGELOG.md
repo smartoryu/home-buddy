@@ -27,6 +27,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **db:** Add the postgres 17 compose stack
 - **docker:** Default the bot image to the smartoryu registry namespace
 - Ignore per-phone config, dumps and bundles
+- Ignore backup files and age keys left in the working tree
 
 
 ### Documentation
@@ -45,6 +46,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - Drop Healthchecks.io and Grafana Cloud from the plan
 - Use hb-set-ai-key instead of editing .env by hand
 - Describe the encrypted Telegram backup and how to restore it
+- Record the new update routine, log trimming and CI deploy
 
 
 ### Features
@@ -75,12 +77,16 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **infra:** Add hb-restore-drill to prove a backup restores
 - **infra:** Alert when backups stop, and show their age in the summary
 - **infra:** Add hb-set-backup-key to choose the backup's public key
+- **infra:** Add hb-update-termux, the safe way to upgrade Termux packages
+- **infra:** Trim the cron logs from the daily summary
 
 
 ### Infrastructure
 - Add lint, type, test, image and secret workflows
 - Package the bot for a 1 GB box
 - **infra:** Provision the vps and deploy on a tag
+- Scan the whole git history for secrets, not just the newest commit
+- **deploy:** Deploy the Android phone over Tailscale instead of the VPS
 
 
 ### Refactoring
