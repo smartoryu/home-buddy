@@ -185,22 +185,29 @@ fi
 if body="$(curl -fsS -m 5 "$HEALTH_URL" 2>&1)"; then
     echo 0 > "$FAILS_FILE"
 
-    # The bot's uptime going backwards means it restarted since the last check. The watchdog
-    # (and deploy.sh) mark their own restarts; anything else crashed and was revived by runit.
+    # A different start time (now minus uptime) means the process was replaced since the last
+    # check. Comparing uptimes instead would miss a crash of a bot younger than the 2-minute
+    # check interval. The watchdog and deploy.sh mark their own restarts; any other restart
+    # crashed and was revived by runit.
     uptime="$(printf '%s' "$body" | jq -r '.uptime_seconds // empty' 2>/dev/null)"
     if [ -n "$uptime" ]; then
-        last_up="$(cat "$STATE_DIR/last-uptime" 2>/dev/null || true)"
-        if [ -n "$last_up" ] && awk -v c="$uptime" -v l="$last_up" 'BEGIN { exit !(c < l) }'; then
+        now_s="$(now)"
+        start="$(awk -v n="$now_s" -v u="$uptime" 'BEGIN { printf "%d", n - u }')"
+        read -r last_start last_seen < "$STATE_DIR/bot-start" 2>/dev/null || true
+        drift=0
+        [ -n "${last_start:-}" ] && drift=$((start - last_start))
+        [ "$drift" -lt 0 ] && drift=$((-drift))
+        if [ "$drift" -ge 10 ]; then
             flag="$STATE_DIR/expect-restart"
             if [ -n "$(find "$flag" -mmin -10 2>/dev/null)" ]; then
                 rm -f "$flag"
             else
-                log "bot restarted by itself (uptime $last_up -> $uptime)"
+                log "bot restarted by itself (started $last_start, now $start)"
                 event bot-restart
-                notify "🔄 The bot restarted on its own (it had been up $(fmt_dur "${last_up%.*}")) and is healthy again. If this keeps happening, read ~/logs/bot/current."
+                notify "🔄 The bot restarted on its own (the previous run had been up $(fmt_dur $((last_seen - last_start)))) and is healthy again. If this keeps happening, read ~/logs/bot/current."
             fi
         fi
-        echo "$uptime" > "$STATE_DIR/last-uptime"
+        printf '%s %s\n' "$start" "$now_s" > "$STATE_DIR/bot-start"
     fi
 
     alert_clear bot "The bot is healthy again."

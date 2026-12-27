@@ -342,9 +342,22 @@ def test_a_crash_that_runit_recovered_is_reported_without_the_watchdog_acting(
 
     assert phone.restarts() == []
     assert len(phone.messages) == 1 and "restarted on its own" in phone.texts()[0]
-    phone.uptime = 160.0
-    phone.watchdog()
+    phone.watchdog()  # the same process again: its start time has not changed
     assert len(phone.messages) == 1
+
+
+def test_a_crash_of_a_young_bot_is_still_noticed(phone: MockPhone) -> None:
+    """A crash loop restarts the bot within the 2-minute check interval, so its uptime never
+    goes backwards between checks. The start time still changes."""
+    now = int(time.time())
+    phone.state.mkdir(exist_ok=True)
+    # Last seen 120 s ago, when the process was 80 s old (started 200 s ago).
+    (phone.state / "bot-start").write_text(f"{now - 200} {now - 120}\n")
+    phone.uptime = 100.0  # a new process, started 100 s ago; its uptime (100) is above 80
+
+    phone.watchdog()
+
+    assert len(phone.messages) == 1 and "restarted on its own" in phone.texts()[0]
 
 
 def test_a_planned_restart_marked_by_deploy_is_not_reported_as_a_crash(phone: MockPhone) -> None:
