@@ -55,3 +55,7 @@ healthz.sock
 android.env
 *.dump
 *.bundle
+# Backup files and the age key can end up in the repo folder during a restore drill.
+*.dump.age
+age-key*.txt
+hb-backup-key*.txt
