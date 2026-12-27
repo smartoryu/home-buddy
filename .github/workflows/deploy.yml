@@ -1,19 +1,27 @@
 name: deploy
 
+# A pushed tag deploys the Android phone over Tailscale, then publishes the GitHub release.
+# workflow_dispatch deploys any commit, tag or branch to the phone.
+#
+# One-time setup (Settings -> Environments -> production -> Secrets), see infra/android/README.md:
+#   TS_OAUTH_CLIENT_ID / TS_OAUTH_SECRET   a Tailscale OAuth client tagged for CI (tailscale/github-action)
+#   ANDROID_HOST                           the phone's Tailscale address (100.x.x.x)
+#   ANDROID_USER                           the Termux user (whoami in Termux)
+#   ANDROID_PORT                           the phone's sshd port (8022)
+#   ANDROID_SSH_KEY                        a dedicated deploy private key; its .pub goes in ~/.ssh/authorized_keys
+#   ANDROID_HOST_KEY                       optional: ssh-keyscan -p 8022 -H <ANDROID_HOST>, pins the host
+#
+# Until those exist, a tag push skips the deploy (with a notice) and only publishes the release.
+
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
-      tag:
-        description: "Image tag to deploy (default: the ref that triggered this run)"
+      ref:
+        description: "Tag, commit or branch to deploy on the phone (default: the ref that triggered this run)"
         required: false
         type: string
-      skip_build:
-        description: "Deploy an existing image instead of building a new one"
-        required: false
-        default: false
-        type: boolean
 
 concurrency:
   group: deploy-production
@@ -21,152 +29,121 @@ concurrency:
 
 permissions:
   contents: write
-  packages: write
-
-env:
-  IMAGE: ghcr.io/${{ github.repository_owner }}/home-buddy-finance-bot
-  REGISTRY: ghcr.io
 
 jobs:
-  build:
-    name: build · push image
-    if: ${{ !inputs.skip_build }}
-    runs-on: ubuntu-latest
-    outputs:
-      tag: ${{ steps.meta.outputs.tag }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Resolve the tag
-        id: meta
-        run: |
-          if [ -n "${{ inputs.tag }}" ]; then
-            TAG="${{ inputs.tag }}"
-          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            TAG="${GITHUB_REF_NAME}"
-          else
-            TAG="sha-${GITHUB_SHA::7}"
-          fi
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "Deploying tag: ${TAG}" >> "$GITHUB_STEP_SUMMARY"
-
-      - uses: docker/setup-buildx-action@v3
-
-      - uses: docker/login-action@v3
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: docker/Dockerfile
-          platforms: linux/amd64
-          push: true
-          tags: |
-            ${{ env.IMAGE }}:${{ steps.meta.outputs.tag }}
-            ${{ env.IMAGE }}:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-
-  deploy:
-    name: deploy · vps
-    needs: build
-    if: ${{ always() && (needs.build.result == 'success' || inputs.skip_build) }}
+  deploy-android:
+    name: deploy · android phone
     runs-on: ubuntu-latest
     environment:
       name: production
       url: https://github.com/${{ github.repository }}/actions
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Resolve the tag
-        id: tag
+      - name: Check the deploy is configured
+        id: config
+        env:
+          TS_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          TS_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
+          SSH_KEY: ${{ secrets.ANDROID_SSH_KEY }}
+          HOST: ${{ secrets.ANDROID_HOST }}
+          USER: ${{ secrets.ANDROID_USER }}
         run: |
-          if [ -n "${{ inputs.tag }}" ]; then
-            TAG="${{ inputs.tag }}"
-          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            TAG="${GITHUB_REF_NAME}"
+          missing=""
+          for pair in TS_OAUTH_CLIENT_ID:"$TS_ID" TS_OAUTH_SECRET:"$TS_SECRET" \
+                      ANDROID_SSH_KEY:"$SSH_KEY" ANDROID_HOST:"$HOST" ANDROID_USER:"$USER"; do
+            [ -n "${pair#*:}" ] || missing="$missing ${pair%%:*}"
+          done
+          if [ -n "$missing" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Deploy skipped"
+              echo "Missing repository secrets:$missing"
+              echo "See \`infra/android/README.md\`, \"Deploy from GitHub\"."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::Deploy skipped: missing secrets:$missing"
           else
-            TAG="latest"
+            echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve the ref
+        if: ${{ steps.config.outputs.configured == 'true' }}
+        id: ref
+        run: |
+          if [ -n "${{ inputs.ref }}" ]; then
+            REF="${{ inputs.ref }}"
+          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            REF="${GITHUB_REF_NAME}"
+          else
+            REF="origin/main"
+          fi
+          case "$REF" in
+            *[!A-Za-z0-9._/-]*) echo "::error::ref may only contain letters, digits and . _ / -"; exit 1 ;;
+          esac
+          echo "ref=${REF}" >> "$GITHUB_OUTPUT"
+
+      - name: Join the tailnet
+        if: ${{ steps.config.outputs.configured == 'true' }}
+        uses: tailscale/github-action@v3
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+          version: latest
 
       - name: Prepare the ssh key
+        if: ${{ steps.config.outputs.configured == 'true' }}
         env:
-          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          ANDROID_SSH_KEY: ${{ secrets.ANDROID_SSH_KEY }}
+          ANDROID_HOST: ${{ secrets.ANDROID_HOST }}
+          ANDROID_HOST_KEY: ${{ secrets.ANDROID_HOST_KEY }}
+          ANDROID_PORT: ${{ secrets.ANDROID_PORT }}
         run: |
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          # Trust-on-first-use: the host key is pinned in the secret when known.
-          if [ -n "${{ secrets.VPS_HOST_KEY }}" ]; then
-            printf '%s\n' "${{ secrets.VPS_HOST_KEY }}" > ~/.ssh/known_hosts
+          printf '%s\n' "$ANDROID_SSH_KEY" > ~/.ssh/android_key
+          chmod 600 ~/.ssh/android_key
+          if [ -n "$ANDROID_HOST_KEY" ]; then
+            printf '%s\n' "$ANDROID_HOST_KEY" > ~/.ssh/known_hosts
             chmod 600 ~/.ssh/known_hosts
           else
-            ssh-keyscan -p "${{ secrets.VPS_PORT || 22 }}" -H "${{ secrets.VPS_HOST }}" \
-              >> ~/.ssh/known_hosts 2>/dev/null || true
+            # Trust on first use: the phone's sshd listens on the tailnet address only.
+            ssh-keyscan -p "${ANDROID_PORT:-8022}" -H "$ANDROID_HOST" >> ~/.ssh/known_hosts 2>/dev/null
           fi
 
-      - name: Sync the compose file and monitor config
+      - name: Deploy on the phone
+        if: ${{ steps.config.outputs.configured == 'true' }}
         env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_PORT: ${{ secrets.VPS_PORT || 22 }}
-          VPS_USER: ${{ secrets.VPS_USER }}
+          ANDROID_HOST: ${{ secrets.ANDROID_HOST }}
+          ANDROID_USER: ${{ secrets.ANDROID_USER }}
+          ANDROID_PORT: ${{ secrets.ANDROID_PORT }}
+          REF: ${{ steps.ref.outputs.ref }}
         run: |
-          # The repo is the source of truth for infra config; only .env stays on the box.
-          scp -i ~/.ssh/deploy_key -P "$VPS_PORT" -o StrictHostKeyChecking=yes \
-              docker/compose.prod.yaml "${VPS_USER}@${VPS_HOST}:/srv/home-buddy/compose.yaml"
-          ssh -i ~/.ssh/deploy_key -p "$VPS_PORT" -o StrictHostKeyChecking=yes \
-              "${VPS_USER}@${VPS_HOST}" "mkdir -p /srv/home-buddy/gatus"
-          scp -i ~/.ssh/deploy_key -P "$VPS_PORT" -o StrictHostKeyChecking=yes \
-              infra/gatus/config.yaml "${VPS_USER}@${VPS_HOST}:/srv/home-buddy/gatus/config.yaml"
+          # ~/bin/home-buddy-deploy: backup → checkout → uv sync → migrate → restart → health,
+          # rolling the code back if the new version does not come up.
+          ssh -i ~/.ssh/android_key -p "${ANDROID_PORT:-8022}" \
+              -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
+              -o UserKnownHostsFile=~/.ssh/known_hosts \
+              "${ANDROID_USER}@${ANDROID_HOST}" \
+              "bash -lc \"~/bin/home-buddy-deploy '${REF}'\""
 
-      - name: Deploy over ssh
-        env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_PORT: ${{ secrets.VPS_PORT || 22 }}
-          VPS_USER: ${{ secrets.VPS_USER }}
-          TAG: ${{ steps.tag.outputs.tag }}
+      - name: Summary
+        if: ${{ always() }}
         run: |
-          ssh -i ~/.ssh/deploy_key -p "$VPS_PORT" \
-              -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
-              "${VPS_USER}@${VPS_HOST}" \
-              "TAG='${TAG}' bash -s" <<'REMOTE'
-          set -euo pipefail
-          cd /srv/home-buddy
+          {
+            echo "### Deploy ${GITHUB_REF_NAME}"
+            echo "- ref: \`${{ steps.ref.outputs.ref }}\`"
+            echo "- result: ${{ job.status }}"
+            echo "- rollback: run this workflow again with the previous tag as \`ref\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
-          echo "→ pulling ${TAG}"
-          TAG="${TAG}" docker compose -f compose.yaml --env-file .env pull bot
+  release-notes:
+    name: release notes
+    if: ${{ startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-          echo "→ migrating"
-          TAG="${TAG}" docker compose -f compose.yaml --env-file .env run --rm --no-deps bot \
-              alembic -c packages/hb-db/alembic.ini upgrade head
-
-          echo "→ starting"
-          TAG="${TAG}" docker compose -f compose.yaml --env-file .env up -d bot
-
-          echo "→ health"
-          for i in 1 2 3 4 5 6 7 8 9 10; do
-              if docker compose -f compose.yaml --env-file .env exec -T bot \
-                  python scripts/healthcheck.py --http http://127.0.0.1:8080/healthz --db; then
-                  echo "deploy ok"
-                  exit 0
-              fi
-              echo "  not ready yet (${i}/10)"
-              sleep 6
-          done
-
-          echo "health check failed — see: docker compose logs --tail=200 bot" >&2
-          exit 1
-          REMOTE
-
-      - name: Release notes
-        if: ${{ startsWith(github.ref, 'refs/tags/') }}
+      - name: Generate the notes
         uses: orhun/git-cliff-action@v4
         with:
           config: cliff.toml
@@ -175,7 +152,6 @@ jobs:
           OUTPUT: RELEASE_NOTES.md
 
       - name: Publish the GitHub release
-        if: ${{ startsWith(github.ref, 'refs/tags/') }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -183,13 +159,3 @@ jobs:
             --title "Home Buddy ${GITHUB_REF_NAME}" \
             --notes-file RELEASE_NOTES.md \
             --verify-tag || gh release view "${GITHUB_REF_NAME}"
-
-      - name: Summary
-        if: ${{ always() }}
-        run: |
-          {
-            echo "### Deploy ${GITHUB_REF_NAME}"
-            echo "- image tag: \`${{ steps.tag.outputs.tag }}\`"
-            echo "- result: ${{ job.status }}"
-            echo "- rollback: re-run this workflow with the previous tag and \`skip_build\`"
-          } >> "$GITHUB_STEP_SUMMARY"
