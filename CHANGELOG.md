@@ -83,6 +83,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **infra:** Add hb-set-backup-key to choose the backup's public key
 - **infra:** Add hb-update-termux, the safe way to upgrade Termux packages
 - **infra:** Trim the cron logs from the daily summary
+- **infra:** Let hb-set-ai-key use a third-party gateway's base URL and model
 
 
 ### Infrastructure
