@@ -191,7 +191,7 @@ The scripts are written and shellchecked; full reference in [`infra/android/READ
 
 ### Phase 7: deploy flow + cutover
 - **Deploy from the Mac:** `ssh hb-phone home-buddy-deploy v0.x.y` (installed by `bootstrap.sh`; takes a tag, sha, or `origin/<branch>`). Re-run `bootstrap.sh` after a deploy that changes anything under `infra/android/`.
-- **Optional later:** add a `deploy-android` job to `.github/workflows/deploy.yml` that uses `tailscale/github-action` and SSHes into the phone. This replaces the docker-compose deploy steps and needs no image build.
+- **Built:** `.github/workflows/deploy.yml` is now `deploy-android`: a `v*` tag (or a manual ref) joins the tailnet with `tailscale/github-action`, SSHes to the phone's Tailscale address and runs `~/bin/home-buddy-deploy <ref>`. It is skipped with a notice until the `TS_OAUTH_*`, `ANDROID_*` secrets exist (listed in `infra/android/README.md`), and a tag push still publishes the GitHub release. The old docker-compose/VPS deploy and GHCR image push are gone; `docker/compose.prod.yaml` remains for a VPS.
 - **Cutover (if migrating):** stop the VPS bot → final `pg_dump` → restore on the phone → `sv up bot` → smoke test → leave the VPS stopped but intact for 1–2 weeks as a fallback, then decommission it.
 - Add an ADR 0004 recording why the host moved and what was traded off: availability, no Docker, physical risk.
 
@@ -200,7 +200,7 @@ The scripts are written and shellchecked; full reference in [`infra/android/READ
 | # | Risk | Impact | Mitigation |
 |---|---|---|---|
 | R1 | **After any reboot, Android delivers BOOT_COMPLETED only after the first unlock** (file-based encryption). Termux:Boot waits until you unlock. | Bot down until someone unlocks the phone | Turn off auto-restart and auto-updates (Phase 1). A "phone restarted" message arrives once it is back; a missing 08:00 summary means it is not. Optionally a UPS or power bank on the charger. Removing the lock screen is possible but not recommended for a phone that holds secrets. |
-| R2 | One UI updates reset the phantom-process or battery settings | Silent kills | Keep the Phase 1 adb commands in `infra/android/harden.sh` and re-run after every OS update. The watchdog's alerts and the 08:00 summary catch it. |
+| R2 | One UI updates reset the phantom-process or battery settings | Silent kills | Keep the Phase 1 adb commands in `infra/android/harden.sh` and re-run after every OS update. Upgrade Termux packages only with `hb-update-termux` (pauses alerts, backs up, stops services, upgrades, restarts, checks), never `pkg upgrade` under a running server. The watchdog's alerts and the 08:00 summary catch it. |
 | R3 | Battery swelling from 24/7 charging | Fire or hardware risk | 90% charge limit (already set), temperature alert, keep it out of direct sun and not under pillows, inspect it monthly. 292 cycles is fine for now. |
 | R4 | Home internet or power outage | Downtime | Long polling resumes on its own (startup network retry was added in 53ba46a). Telegram retains unconfirmed updates ~24 h, so a short outage loses no expense messages. No alert can leave the phone while it is offline; the missing 08:00 summary is the signal. Acceptable for a household bot. |
 | R5 | Phone lost, stolen, or broken | Data loss | Nightly encrypted backup to your Telegram chat (and optionally a storage service), a restore drill, and a stale-backup alert. RPO 24 h, same as ADR 0003. The private key must be stored safely off the phone. |

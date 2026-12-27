@@ -939,6 +939,7 @@ Use this when the phone is lost or broken and you are setting up a new one.
 | Add or change the AI key | `hb-set-ai-key deepseek` *(Part 11.3)* |
 | Silence alerts while I work | `touch ~/.cache/home-buddy/maintenance` *(delete the file to turn them back on)* |
 | Send myself a test alert / the summary | `hb-notify "test"` / `hb-digest` |
+| Update the phone's software safely | `hb-update-termux` *(once a month is plenty; see below)* |
 
 > **Updating** replaces the program, not your data. It cannot undo a change to the database layout
 > if one has run — in that case restore from the backup it just took.
@@ -949,6 +950,20 @@ is offline.
 
 **After every Android update:** run `./infra/android/harden.sh` from the computer again, and check
 the Part 3.3 background settings are still off.
+
+**Keeping the phone's software up to date.** Termux (the app that provides the terminal) has its own
+programs that should be updated once in a while. **Do not type `pkg upgrade` yourself**: updating
+under a running bot and database can break them (an update once left the remote login unable to start).
+Use the helper instead — it pauses alerts, takes a fresh backup (and stops if that fails), stops the
+bot and the database, updates, starts them again, checks the bot is healthy, and tells you the result:
+```bash
+hb-update-termux
+```
+It takes a few minutes and prints `== 1/6 …` to `== 6/6 …` as it goes. Your connection does not need
+to stay up during the update; if it drops, the update continues on the phone.
+
+**Log files don't grow forever.** The daily summary quietly trims the phone's log files
+(`watchdog.log`, `digest.log`, `backup.log`) once they get large, keeping the newest part.
 
 **Reaching the phone from outside your home (optional).** Install **Tailscale** (free) on the phone
 and on your computer and sign in to the same account. It creates a private network between your

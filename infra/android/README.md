@@ -24,6 +24,7 @@ Postgres, runit, cron and the scripts run **natively in Termux**. The checkout l
 | `notify.sh` | Termux | `~/bin/hb-notify` | `hb-notify "text"`: message you via the bot (token + id from its `.env`) and/or ntfy. |
 | `digest.sh` | Termux | `~/bin/hb-digest` | Cron 08:00: daily summary. Not arriving = the phone is offline. `--print` to preview. |
 | `set-ai-key.sh` | Termux | `~/bin/hb-set-ai-key` | Add/replace/remove an AI provider key in the bot's `.env`: checks it with the provider first (a rejected key is never saved), writes atomically (mode 600), restarts the bot and confirms AI is on. No argument = list. |
+| `update-termux.sh` | Termux | `~/bin/hb-update-termux` | Safe `pkg upgrade`: alerts paused, backup first (aborts if it fails), services stopped, upgrade, services started and checked, result reported. Leaves sshd running. Log: `~/logs/termux-update.log`. |
 | `backup.sh` | Termux | `~/bin/hb-backup` | Nightly 02:30: pg_dump → checked → encrypted with `age` to your **public** key → sent to your Telegram chat. Also runs `infra/backup.sh` (restic) if `RESTIC_REPOSITORY` is set. Messages you if it fails; `--keep` leaves the encrypted file. |
 | `set-backup-key.sh` | Termux | `~/bin/hb-set-backup-key` | Choose the age public key (refuses a private key, never prints it). |
 | `restore.sh` | Termux | `~/bin/hb-restore-drill` | Restore a dump into a throwaway database and compare every table with the live one. Decrypting needs the private key, which is not on the phone. |
@@ -41,6 +42,7 @@ ssh hb-phone                                  # interactive: sv, hb-backup, home
 # one-shot commands need a login shell (a bare `ssh hb-phone sv status bot` fails: no SVDIR):
 ssh hb-phone 'bash -lc "sv status postgres bot crond sshd"'   # "run" everywhere; bot "down" until cutover
 ssh hb-phone 'bash -lc "sv restart bot"'
+ssh hb-phone 'bash -lc "hb-update-termux"'                     # upgrade Termux packages safely (not every week)
 ssh hb-phone 'bash -lc "hb-backup"'                           # backup now (a file lands in your Telegram chat)
 ssh hb-phone 'bash -lc "home-buddy-deploy v0.4.0"'            # ship a tag
 ssh hb-phone 'tail -f ~/logs/bot/current'                     # live bot log (no login shell needed)
@@ -80,3 +82,19 @@ Cron and `deploy.sh` set `SVDIR` themselves; the login-shell wrapper only matter
 - **proot fails to start on some devices** with a seccomp error: try `export PROOT_NO_SECCOMP=1`
   in `sv/bot/run` and `deploy.sh`.
 - **After a reboot nothing starts until the phone is unlocked once** (plan R1).
+- **Update Termux packages only with `hb-update-termux`**, not `pkg upgrade` directly. A half-upgraded package set took sshd down once (`libcrypto.so.4 not found`), and upgrading under a running Postgres or bot leaves the old binaries loaded.
+- **The cron logs trim themselves**: `hb-digest` (08:00) cuts `watchdog.log`, `digest.log` and `backup.log` back to their newest half once they pass `LOG_MAX_KB` (1024).
+
+## Deploy from GitHub
+
+`.github/workflows/deploy.yml` deploys a `v*` tag (or any ref via *Run workflow*) to the phone over Tailscale by running `~/bin/home-buddy-deploy <ref>`; the same workflow publishes the GitHub release. It stays skipped, with a notice in the run summary, until these repository secrets exist (Settings → Environments → `production`):
+
+| Secret | Value |
+|---|---|
+| `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET` | a Tailscale OAuth client tagged `tag:ci` (the workflow joins the tailnet as `tag:ci`) |
+| `ANDROID_HOST` | the phone's Tailscale address, `100.x.x.x` |
+| `ANDROID_USER` | the Termux user (`whoami` in Termux) |
+| `ANDROID_PORT` | `8022` |
+| `ANDROID_SSH_KEY` | a dedicated deploy private key; add its `.pub` to the phone's `~/.ssh/authorized_keys` |
+| `ANDROID_HOST_KEY` | optional, but pins the host: `ssh-keyscan -p 8022 -H <ANDROID_HOST>` |
+
