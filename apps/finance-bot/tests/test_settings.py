@@ -9,8 +9,11 @@ import pytest
 from finance_bot.config import Settings
 
 
-def test_defaults_are_the_local_stack() -> None:
-    settings = Settings(telegram_bot_token="")
+def test_defaults_are_the_local_stack(monkeypatch: pytest.MonkeyPatch) -> None:
+    # CI (and a shell with a real .env loaded) export DATABASE_URL; this test is about the
+    # built-in defaults, so it must not inherit one.
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    settings = Settings(telegram_bot_token="", _env_file=None)
 
     assert "5433" in settings.database_url
     assert settings.default_timezone == "Asia/Jakarta"
