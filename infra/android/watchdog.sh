@@ -193,9 +193,12 @@ if body="$(curl -fsS -m 5 "$HEALTH_URL" 2>&1)"; then
     if [ -n "$uptime" ]; then
         now_s="$(now)"
         start="$(awk -v n="$now_s" -v u="$uptime" 'BEGIN { printf "%d", n - u }')"
-        read -r last_start last_seen < "$STATE_DIR/bot-start" 2>/dev/null || true
+        last_start=""
+        last_seen=""
+        # Test first: a failing `< file` redirect is reported by the shell itself, not by read.
+        [ -f "$STATE_DIR/bot-start" ] && read -r last_start last_seen < "$STATE_DIR/bot-start"
         drift=0
-        [ -n "${last_start:-}" ] && drift=$((start - last_start))
+        [ -n "$last_start" ] && drift=$((start - last_start))
         [ "$drift" -lt 0 ] && drift=$((-drift))
         if [ "$drift" -ge 10 ]; then
             flag="$STATE_DIR/expect-restart"
