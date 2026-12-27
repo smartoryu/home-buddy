@@ -113,5 +113,5 @@ The bot needs `TELEGRAM_BOT_TOKEN` and at least one AI provider key — see `.en
 
 ## Licence
 
-No licence has been chosen yet, so by default **all rights are reserved**: you may read the code,
-but reuse needs the author's permission. (Add a `LICENSE` file to change that.)
+[MIT](LICENSE): use, modify and share freely, keeping the copyright notice. Provided as is,
+without warranty.

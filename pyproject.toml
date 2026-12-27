@@ -1,6 +1,6 @@
 [project]
 name = "home-buddy"
-version = "0.1.0"
+version = "0.2.0"
 description = "Household tools: the finance bot and friends"
 requires-python = ">=3.13"
 readme = "README.md"

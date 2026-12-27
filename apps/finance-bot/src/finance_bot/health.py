@@ -16,6 +16,8 @@ from aiohttp import web
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from finance_bot import __version__
+
 logger = logging.getLogger(__name__)
 
 HealthCheck = Callable[[], Awaitable[bool]]
@@ -37,7 +39,7 @@ def build_handler(
     *,
     database_ok: HealthCheck,
     started_at: float,
-    version: str = "0.1.0",
+    version: str = __version__,
     state: ServiceState | None = None,
 ) -> Handler:
     """The handler itself — exported so tests do not need a running server."""
@@ -67,7 +69,7 @@ def make_app(
     *,
     database_ok: HealthCheck,
     started_at: float,
-    version: str = "0.1.0",
+    version: str = __version__,
     state: ServiceState | None = None,
 ) -> web.Application:
     app = web.Application()
@@ -95,7 +97,7 @@ class HealthServer:
         *,
         port: int,
         host: str = "127.0.0.1",
-        version: str = "0.1.0",
+        version: str = __version__,
         state: ServiceState | None = None,
     ) -> None:
         self._app = make_app(

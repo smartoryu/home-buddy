@@ -422,7 +422,7 @@ wheels = [
 
 [[package]]
 name = "finance-bot"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "apps/finance-bot" }
 dependencies = [
     { name = "aiogram" },
@@ -586,7 +586,7 @@ wheels = [
 
 [[package]]
 name = "hb-ai"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "packages/hb-ai" }
 dependencies = [
     { name = "hb-core" },
@@ -603,7 +603,7 @@ requires-dist = [
 
 [[package]]
 name = "hb-core"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "packages/hb-core" }
 dependencies = [
     { name = "pydantic" },
@@ -614,7 +614,7 @@ requires-dist = [{ name = "pydantic", specifier = ">=2.11" }]
 
 [[package]]
 name = "hb-db"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "packages/hb-db" }
 dependencies = [
     { name = "alembic" },
@@ -635,7 +635,7 @@ requires-dist = [
 
 [[package]]
 name = "home-buddy"
-version = "0.1.0"
+version = "0.2.0"
 source = { virtual = "." }
 
 [package.dev-dependencies]
