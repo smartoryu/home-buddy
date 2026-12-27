@@ -497,3 +497,49 @@ def test_the_digest_is_sent_silently(phone: MockPhone) -> None:
     assert len(phone.messages) == 1
     assert phone.messages[0]["disable_notification"] == "true"
     assert "daily summary" in phone.messages[0]["text"]
+
+
+# --- backups: staleness and the summary ---------------------------------------------------------
+
+
+def _backup_seen(phone: MockPhone, hours_ago: float) -> None:
+    phone.state.mkdir(exist_ok=True)
+    (phone.state / "last-backup").write_text(str(int(time.time() - hours_ago * 3600)))
+
+
+def test_a_backup_that_stopped_running_is_alerted_once_then_resolved(phone: MockPhone) -> None:
+    phone.write_env(BACKUP_AGE_RECIPIENT="age1" + "q" * 58)
+    _backup_seen(phone, 50)
+    phone.watchdog()
+    phone.watchdog()
+    assert len(phone.messages) == 1
+    assert "No successful backup for 50 hours" in phone.texts()[0]
+
+    _backup_seen(phone, 1)
+    phone.watchdog()
+    assert phone.texts()[-1].startswith("✅") and "up to date" in phone.texts()[-1]
+
+
+def test_no_backup_alert_before_the_first_success_or_when_not_configured(phone: MockPhone) -> None:
+    phone.write_env(BACKUP_AGE_RECIPIENT="age1" + "q" * 58)
+    phone.watchdog()  # configured, but nothing has run yet: there is nothing to compare with
+    assert phone.messages == []
+
+    phone.write_env()  # not configured at all
+    _backup_seen(phone, 500)
+    phone.watchdog()
+    assert phone.messages == []
+
+
+def test_the_digest_reports_the_age_of_the_last_backup(phone: MockPhone) -> None:
+    _stub_database(phone)
+    phone.write_env(BACKUP_AGE_RECIPIENT="age1" + "q" * 58)
+
+    assert "none has run yet" in phone.run("digest.sh", "--print").stdout
+
+    _backup_seen(phone, 2)
+    assert "Backups (Telegram): last OK 2h" in phone.run("digest.sh", "--print").stdout
+
+    _backup_seen(phone, 60)
+    text = phone.run("digest.sh", "--print").stdout
+    assert "⚠️ Backups (Telegram)" in text and "OVERDUE" in text
