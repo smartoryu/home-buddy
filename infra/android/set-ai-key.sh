@@ -177,6 +177,14 @@ if [ "$REMOVE" = false ] && [ "$VERIFY" = true ]; then
                 401 | 403)
                     rm -f "$tmp"
                     die "$PROVIDER rejected the key (HTTP $code). Nothing was saved. Copy it again from the provider's dashboard." ;;
+                400)
+                    # Gemini answers a bad key with 400 and API_KEY_INVALID rather than 401.
+                    if grep -qiE 'api[ _-]?key' "$tmp" 2>/dev/null; then
+                        rm -f "$tmp"
+                        die "$PROVIDER rejected the key (HTTP 400: invalid API key). Nothing was saved. Copy it again from the provider's dashboard."
+                    fi
+                    rm -f "$tmp"
+                    die "$PROVIDER answered HTTP 400. Nothing was saved. To save without checking: --no-verify" ;;
                 000)
                     rm -f "$tmp"
                     die "could not reach $PROVIDER (no internet?). Nothing was saved. To save without checking: --no-verify" ;;

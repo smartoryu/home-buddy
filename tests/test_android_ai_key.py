@@ -96,6 +96,12 @@ class Phone:
                     self.send_response(200)
                     self.end_headers()
                     self.wfile.write(body.encode())
+                elif "/v1beta/" in self.path:  # Gemini: a bad key is a 400, not a 401
+                    self.send_response(400)
+                    self.end_headers()
+                    self.wfile.write(
+                        b'{"error": {"status": "INVALID_ARGUMENT", "reason": "API_KEY_INVALID"}}'
+                    )
                 else:
                     self.send_response(401)
                     self.end_headers()
@@ -177,6 +183,15 @@ def test_a_rejected_key_is_never_saved_and_the_bot_is_not_touched(phone: Phone) 
     assert "rejected the key (HTTP 401)" in result.stderr
     assert phone.env_file.read_text() == before
     assert phone.restarts() == 0
+
+
+def test_a_gemini_style_400_for_a_bad_key_counts_as_rejected(phone: Phone) -> None:
+    before = phone.env_file.read_text()
+    result = phone.run("gemini", key="AIza-wrong-0123456789abcdef")
+
+    assert result.returncode == 1
+    assert "invalid API key" in result.stderr and "--no-verify" not in result.stderr
+    assert phone.env_file.read_text() == before
 
 
 def test_a_new_provider_key_is_added(phone: Phone) -> None:
