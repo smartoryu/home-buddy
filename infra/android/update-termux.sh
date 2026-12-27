@@ -62,7 +62,8 @@ wait_healthy() { # wait_healthy <seconds>: bot /healthz says ok
     waited=0
     while [ "$waited" -lt "$1" ]; do
         body="$(curl -fsS -m 5 "$HEALTH_URL" 2>/dev/null || true)"
-        if [ -n "$body" ] && printf '%s' "$body" | grep -q '"status":"ok"'; then return 0; fi
+        # The real /healthz payload has spaces: {"status": "ok", ...}. Match it tolerantly.
+        if [ -n "$body" ] && printf '%s' "$body" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"ok"'; then return 0; fi
         sleep 3; waited=$((waited + 3))
     done
     return 1

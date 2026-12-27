@@ -57,10 +57,15 @@ class Phone:
             "pg_isready",
             f"[ -f {self.pg_ready} ] && exit 0 || exit 2\n",
         )
+        # Same spacing as the bot's real /healthz (aiohttp json_response): a stub without the
+        # spaces once hid a bug where the script required "status":"ok" with none.
+        healthy = (
+            '{"status": "ok", "database": true, "telegram": true, '
+            '"uptime_seconds": 12.5, "version": "0.1.0"}'
+        )
         self._stub(
             "curl",
-            f'if [ -f {self.health_ok} ]; then echo \'{{"status":"ok","database":true,\n'
-            '"telegram":true}}\'; exit 0; fi\nexit 7\n',
+            f"if [ -f {self.health_ok} ]; then echo '{healthy}'; exit 0; fi\nexit 7\n",
         )
         self._stub(
             "sv",
