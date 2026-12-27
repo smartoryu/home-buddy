@@ -55,7 +55,7 @@ DB="${PGDATABASE:-homebuddy}"
 
 # Administrative work (create/drop the scratch database) runs as the local superuser over the
 # socket; the app role is not allowed to create databases, on purpose.
-admin() { env -u PGHOST -u PGPORT -u PGUSER -u PGPASSWORD -u PGDATABASE psql -X -qtA -d postgres "$@"; }
+admin() { env -u PGHOST -u PGPORT -u PGUSER -u PGPASSWORD -u PGDATABASE PGOPTIONS="-c client_min_messages=warning" psql -X -qtA -d postgres "$@"; }
 # Reads the live database as the app role, over TCP, exactly like the bot does.
 live() { psql -X -qtA -h "${PGHOST:-127.0.0.1}" -p "${PGPORT:-5432}" -U "${PGUSER:-homebuddy}" -d "$DB" "$@"; }
 scratch() { env -u PGHOST -u PGPORT -u PGUSER -u PGPASSWORD -u PGDATABASE psql -X -qtA -d "$SCRATCH" "$@"; }
