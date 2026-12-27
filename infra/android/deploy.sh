@@ -33,6 +33,10 @@ if [ -f "$ENV_FILE" ]; then
 fi
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8080/healthz}"
 
+STATE_DIR="${HB_STATE_DIR:-$HOME_DIR/.cache/home-buddy}"
+# Tell the watchdog the next uptime reset is a planned restart, not a crash.
+mark_restart() { mkdir -p "$STATE_DIR" && touch "$STATE_DIR/expect-restart"; }
+
 log() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 
 # in_debian '<shell snippet>': runs in the checkout, inside proot, with uv on PATH.
@@ -62,6 +66,7 @@ fi
 rollback() {
     log "FAILED — rolling back the code to $PREV"
     in_debian "git checkout --detach '$PREV' && uv sync --frozen --no-dev --all-packages"
+    mark_restart
     sv restart bot
     if wait_healthy 90; then
         echo "rolled back; the bot is healthy on the previous code."
@@ -90,6 +95,7 @@ log "3/5 migrate"
 in_repo '.venv/bin/alembic -c packages/hb-db/alembic.ini upgrade head' || rollback
 
 log "4/5 restart"
+mark_restart
 sv restart bot || rollback
 
 log "5/5 health"
