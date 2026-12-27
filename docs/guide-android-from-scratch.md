@@ -724,6 +724,21 @@ hb-set-ai-key                      # which services have a key (shows only the l
 hb-set-ai-key deepseek             # replace the key, e.g. after you renewed it
 hb-set-ai-key deepseek --remove    # take it out; the bot goes back to manual entry
 ```
+
+**Using a third-party AI service?** Some providers (often called "gateways" or "agents") give you
+their own **base URL** and **model name** instead of an official DeepSeek/Gemini/OpenAI account.
+Use the `openai` slot — it has the right capabilities (text and pictures) and is the most
+compatible — and add the address and model:
+```bash
+hb-set-ai-key openai --base-url https://their-host.example/v1 --model their-model-name
+```
+It asks for the key as usual, then **checks the key against that address and model** (a wrong key
+is refused and nothing is saved). Behind the scenes it stores two extra settings in the bot's
+`.env`, `AI_BASE_URL_OVERRIDES` and `AI_MODEL_OVERRIDES`, which the bot already understands. The
+address should be the one to which your provider's own `/models` path can be added
+(`…/v1` → `…/v1/models`). Run `hb-set-ai-key` afterwards: the listing shows the custom address and
+model. If the service says the model is not in its list, it is only a warning; the bot may still
+work with it. To change the address or model later, run the command again with new values.
 You can add keys for **several** services: the bot uses the first one in its preferred order and
 falls back to the others if that one fails.
 

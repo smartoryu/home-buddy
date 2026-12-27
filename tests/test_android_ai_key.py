@@ -32,6 +32,7 @@ class Phone:
         self.bin = root / "bin"
         self.bin.mkdir()
         self.auth_seen: list[str] = []
+        self.paths: list[str] = []
         self.models = ["deepseek-flash", "other-model"]
         self.health_ok = True
         self.startup_log = "polling as @bot\n"
@@ -91,6 +92,7 @@ class Phone:
                     return
                 auth = self.headers.get("Authorization", "")
                 phone.auth_seen.append(auth)
+                phone.paths.append(self.path)
                 if self.path.endswith("/models") and auth == f"Bearer {GOOD}":
                     body = json.dumps({"data": [{"id": m} for m in phone.models]})
                     self.send_response(200)
@@ -207,7 +209,7 @@ def test_a_model_the_provider_does_not_list_is_a_warning_not_a_failure(phone: Ph
     result = phone.run("deepseek", key=GOOD)
 
     assert result.returncode == 0, result.stderr
-    assert 'does not list the model "deepseek-flash"' in result.stderr
+    assert 'does not include "deepseek-flash"' in result.stderr
     assert phone.saved()["DEEPSEEK_API_KEY"] == GOOD
 
 
@@ -282,3 +284,98 @@ def test_the_key_never_goes_on_a_command_line() -> None:
         if "curl" in code:
             assert "$KEY" not in code, line
     assert 'header = "Authorization: Bearer %s"' in script and "-K -" in script
+
+
+# --- third-party gateways: custom base URL and model --------------------------------------------
+
+
+def _custom(phone: Phone) -> str:
+    return f"http://127.0.0.1:{phone.port}/custom/v1"
+
+
+def test_a_custom_base_url_and_model_are_saved_and_checked_against_that_address(
+    phone: Phone,
+) -> None:
+    phone.models = ["their-model-name"]
+    result = phone.run(
+        "deepseek", "--base-url", _custom(phone) + "/", "--model", "their-model-name", key=GOOD
+    )
+
+    assert result.returncode == 0, result.stderr
+    saved = phone.saved()
+    assert saved["DEEPSEEK_API_KEY"] == GOOD
+    assert saved["AI_BASE_URL_OVERRIDES"] == f'\'{{"deepseek":"{_custom(phone)}"}}\''
+    assert saved["AI_MODEL_OVERRIDES"] == '\'{"deepseek":"their-model-name"}\''
+    assert phone.paths == ["/custom/v1/models"]
+    assert f"Checking the key at {_custom(phone)} (model their-model-name)" in result.stderr
+    assert "Key accepted." in result.stderr and phone.restarts() == 1
+
+
+def test_a_saved_override_is_used_by_the_next_check(phone: Phone) -> None:
+    phone.env_file.write_text(
+        phone.env_file.read_text()
+        + f'AI_BASE_URL_OVERRIDES=\'{{"deepseek":"{_custom(phone)}"}}\'\n'
+        + 'AI_MODEL_OVERRIDES=\'{"deepseek":"their-model-name"}\'\n'
+    )
+    result = phone.run("deepseek", key=GOOD)
+
+    assert result.returncode == 0, result.stderr
+    assert phone.paths == ["/custom/v1/models"]
+    assert "their-model-name" in result.stderr
+
+
+def test_overrides_for_other_providers_are_kept_and_removal_cleans_up(phone: Phone) -> None:
+    phone.env_file.write_text(
+        phone.env_file.read_text()
+        + 'AI_BASE_URL_OVERRIDES=\'{"gemini":"https://gemini.example/v1"}\'\n'
+        + 'AI_MODEL_OVERRIDES=\'{"gemini":"gemini-x"}\'\n'
+    )
+    phone.models = ["their-model-name"]
+    assert (
+        phone.run(
+            "deepseek", "--base-url", _custom(phone), "--model", "their-model-name", key=GOOD
+        ).returncode
+        == 0
+    )
+    saved = phone.saved()
+    assert "gemini.example" in saved["AI_BASE_URL_OVERRIDES"]
+    assert "their-model-name" in saved["AI_MODEL_OVERRIDES"]
+
+    removal = phone.run("deepseek", "--remove")
+    assert removal.returncode == 0, removal.stderr
+    saved = phone.saved()
+    assert "DEEPSEEK_API_KEY" not in saved
+    assert saved["AI_BASE_URL_OVERRIDES"] == '\'{"gemini":"https://gemini.example/v1"}\''
+    assert saved["AI_MODEL_OVERRIDES"] == '\'{"gemini":"gemini-x"}\''
+
+
+def test_bad_base_url_or_model_are_refused_before_any_request(phone: Phone) -> None:
+    before = phone.env_file.read_text()
+    for args in (
+        ("--base-url", "ftp://example.com/v1"),
+        ("--base-url", "https://example.com/v1 with space"),
+        ("--base-url", "https://example.com/v1'"),
+        ("--model", "bad model"),
+        ("--model", "bad;model"),
+    ):
+        result = phone.run("deepseek", *args, key=GOOD)
+        assert result.returncode == 2, (args, result.stderr)
+
+    assert phone.paths == [] and phone.env_file.read_text() == before
+    assert phone.run("deepseek", "--base-url").returncode == 2  # needs a value
+
+
+def test_listing_shows_the_custom_address_and_model(phone: Phone) -> None:
+    phone.run(
+        "deepseek",
+        "--base-url",
+        _custom(phone),
+        "--model",
+        "their-model-name",
+        "--no-verify",
+        key=GOOD,
+    )
+
+    shown = phone.run().stdout
+    assert "model their-model-name" in shown
+    assert f"(custom base: {_custom(phone)})" in shown
