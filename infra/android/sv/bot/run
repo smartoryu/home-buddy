@@ -1,8 +1,14 @@
 #!/data/data/com.termux/files/usr/bin/sh
 # runit service: finance-bot, inside proot Debian.
 #
-# Start order: Postgres must answer first, or the bot crash-loops on its first query. After that,
-# runit restarts it whenever it exits.
+# Start order: Postgres must answer first, or the bot crash-loops on its first query.
+#
+# Stopping is the tricky part. runit stops a service by sending SIGTERM to this script, but proot
+# (the tool that runs the bot inside Debian) does NOT forward SIGTERM to the program it runs.
+# Measured on the phone: `sv restart bot` timed out with "got TERM" and the old bot kept polling —
+# and a second poller on the same Telegram token gets 409 Conflict. So we run proot in the
+# background, catch the TERM ourselves, and signal the bot directly: SIGINT first (the bot handles
+# it as a clean shutdown), then SIGTERM, then SIGKILL.
 exec 2>&1
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 
@@ -17,5 +23,42 @@ until pg_isready -q -h 127.0.0.1 -p 5432; do
     sleep 2
 done
 
-exec proot-distro login debian --shared-tmp -- \
-    /opt/home-buddy/infra/android/in-repo.sh .venv/bin/finance-bot
+# The bot as Termux sees it. Anchored, so it can never match proot's own long command line.
+BOT_CMD='^/opt/home-buddy/\.venv/bin/python /opt/home-buddy/\.venv/bin/finance-bot'
+
+proot-distro login debian --shared-tmp -- \
+    /opt/home-buddy/infra/android/in-repo.sh .venv/bin/finance-bot &
+PROOT_PID=$!
+
+alive() { kill -0 "$PROOT_PID" 2>/dev/null; }
+
+# wait_gone <half-seconds>: poll until proot has exited or the time is up.
+wait_gone() {
+    n=0
+    while alive && [ "$n" -lt "$1" ]; do
+        sleep 0.5
+        n=$((n + 1))
+    done
+}
+
+stop_bot() {
+    echo "bot: stopping (SIGINT for a clean shutdown)"
+    pkill -INT -f "$BOT_CMD"
+    wait_gone 20
+    if alive; then
+        echo "bot: still running after 10 s, sending SIGTERM"
+        pkill -TERM -f "$BOT_CMD"
+        wait_gone 6
+    fi
+    if alive; then
+        echo "bot: still running, sending SIGKILL"
+        pkill -KILL -f "$BOT_CMD"
+        kill -KILL "$PROOT_PID" 2>/dev/null
+    fi
+    wait "$PROOT_PID" 2>/dev/null
+    exit 0
+}
+trap stop_bot TERM INT
+
+wait "$PROOT_PID"
+exit $?
