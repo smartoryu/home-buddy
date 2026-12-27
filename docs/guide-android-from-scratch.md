@@ -948,6 +948,10 @@ Use this when the phone is lost or broken and you are setting up a new one.
 back, and you get a "the phone restarted" message. If the 08:00 summary does not arrive, the phone
 is offline.
 
+**Remote access after a restart:** the remote login (`sshd`) only starts once the Tailscale
+connection on the phone is up, which can take a minute or two. `ssh hb-phone` keeps saying
+"connection refused" until then. The bot does not wait for this.
+
 **After every Android update:** run `./infra/android/harden.sh` from the computer again, and check
 the Part 3.3 background settings are still off.
 

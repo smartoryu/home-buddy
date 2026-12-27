@@ -10,7 +10,7 @@
 # (after every deploy that touches infra/android/): files are overwritten, android.env is not.
 #
 # What it installs:
-#   runit services  postgres, crond, bot        → $PREFIX/var/service/   (sshd's own service is just switched on)
+#   runit services  postgres, crond, bot, sshd  → $PREFIX/var/service/   (sshd's run file waits for Tailscale)
 #   boot hook                                    → ~/.termux/boot/start-services
 #   commands        hb-watchdog hb-notify hb-digest hb-set-ai-key hb-set-backup-key hb-backup
 #                   hb-restore-drill hb-update-termux home-buddy-deploy → ~/bin/
@@ -44,7 +44,7 @@ command -v sv >/dev/null 2>&1 || { echo "bootstrap: install termux-services firs
 
 log "runit services → $SVDIR"
 mkdir -p "$SVDIR"
-for name in postgres crond bot; do
+for name in postgres crond bot sshd; do
     dest="$SVDIR/$name"
     mkdir -p "$dest"
     install -m 755 "$SRC/sv/$name/run" "$dest/run"
@@ -63,7 +63,7 @@ else
     warn "postgres: no cluster at $PGDATA yet (Phase 3: initdb) — service left down"
 fi
 rm -f "$SVDIR/crond/down"
-# sshd's service file ships with the openssh/termux-services packages; just make sure it is on so
+# sshd gets our run file (it waits for the Tailscale address after a reboot); make sure it is on so
 # remote access comes back after a reboot. (If you started `sshd` by hand earlier, the service
 # cannot bind the port until that copy is gone: `pkill sshd`, then reconnect.)
 if [ -d "$SVDIR/sshd" ]; then

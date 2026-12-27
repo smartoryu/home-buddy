@@ -18,6 +18,7 @@ Postgres, runit, cron and the scripts run **natively in Termux**. The checkout l
 | `sv/postgres/run` | Termux | `$PREFIX/var/service/postgres/` | Supervised native Postgres. |
 | `sv/crond/run` | Termux | `$PREFIX/var/service/crond/` | Supervised cron. |
 | `sv/bot/run`, `sv/bot/log/run` | Termux | `$PREFIX/var/service/bot/` | Waits for Postgres, then runs the bot in proot; logs to `~/logs/bot/`. |
+| `sv/sshd/run` | Termux | `$PREFIX/var/service/sshd/` | Overrides the package's run file: waits (60 s max) for the Tailscale address before starting sshd, so it does not restart every second while the VPN is still coming up after a reboot. |
 | `in-repo.sh` | proot | stays in the checkout | `cd` to the repo, export `.env`, `exec` the command. Used by the bot, migrations and the health check. |
 | `boot/start-services` | Termux | `~/.termux/boot/` | Wake lock + start runit after boot (and the first unlock). |
 | `watchdog.sh` | Termux | `~/bin/hb-watchdog` | Cron every 2 min: health check, restart after 3 failures, and a Telegram message for each real problem (bot down/restarted/crashed, hot battery, unplugged, low storage, reboot). |
@@ -30,8 +31,6 @@ Postgres, runit, cron and the scripts run **natively in Termux**. The checkout l
 | `restore.sh` | Termux | `~/bin/hb-restore-drill` | Restore a dump into a throwaway database and compare every table with the live one. Decrypting needs the private key, which is not on the phone. |
 | `deploy.sh` | Termux | `~/bin/home-buddy-deploy` | backup → checkout → `uv sync` → migrate → restart → health → rollback on failure. |
 | `android.env.example` | — | `~/.config/home-buddy/android.env` | Config for the three commands above (not the bot's `.env`). |
-
-`sshd` has no file here: `termux-services` already ships it.
 
 ## Daily commands
 

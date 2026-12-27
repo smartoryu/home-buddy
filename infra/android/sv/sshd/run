@@ -1,0 +1,29 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# runit service: sshd, overriding the run file the openssh/termux-services packages install.
+#
+# sshd is configured to listen on 127.0.0.1 and on the phone's Tailscale address. Right after a
+# reboot the Tailscale VPN can take a minute or two to appear, and until then that address does
+# not exist: the package's plain `exec sshd -D -e` exits at once and runit restarts it every
+# second, flooding the log (seen after the first real reboot). So wait for the address first,
+# but not forever: after 60 s sshd starts anyway, which at least gives the localhost listener
+# (reachable through `adb forward`).
+exec 2>&1
+PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
+CONF="$PREFIX/etc/ssh/sshd_config"
+
+# The non-loopback ListenAddress, if any: the Tailscale address, or whatever was configured.
+ADDR="$(awk '/^[[:space:]]*ListenAddress/ && $2 !~ /^127\./ { print $2; exit }' "$CONF" 2>/dev/null || true)"
+
+if [ -n "$ADDR" ] && command -v ip >/dev/null 2>&1; then
+    tries=0
+    until ip -4 addr 2>/dev/null | grep -q "inet $ADDR/"; do
+        tries=$((tries + 1))
+        if [ "$tries" -ge 30 ]; then
+            echo "sshd: $ADDR still not present after 60 s, starting anyway"
+            break
+        fi
+        sleep 2
+    done
+fi
+
+exec sshd -D -e
