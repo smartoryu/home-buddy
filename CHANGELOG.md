@@ -57,6 +57,9 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **infra:** Add deploy script for the Android host
 - **infra:** Add bootstrap that installs the Termux side from the checkout
 - **infra:** Make ssh sessions usable and keep sshd across reboots
+- **infra:** Add hb-notify to message you through the bot or ntfy
+- **infra:** Alert on real problems from the watchdog
+- **infra:** Add a daily summary message
 
 
 ### Infrastructure
@@ -68,6 +71,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 ### Testing
 - End-to-end smoke test against a throwaway database
 - **finance-bot:** Prove the text handler wires the batch path
+- **infra:** Cover when the alerting scripts send a message
 
 
 
