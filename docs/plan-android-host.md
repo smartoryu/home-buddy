@@ -160,11 +160,11 @@ The scripts are written and shellchecked; full reference in [`infra/android/READ
 - Run `bootstrap.sh` (it installs the crontab block: watchdog every 2 min, backup at 02:30 Asia/Jakarta, and enables `crond`, `postgres` and `bot` once their prerequisites exist). Fill in `~/.config/home-buddy/android.env`, then re-run it.
 - Add the extra Phase-3 check here: `sv restart postgres` and confirm `psql` still connects.
 
-**⚠ Signal propagation through proot is the one thing to verify explicitly.** runit sends SIGTERM to the `proot` process, and proot's forwarding of signals to the traced child is a known weak point — the old bot can survive a restart and keep polling the token (the exact `409 Conflict` from R6). If `sv restart bot` leaves the old PID running, switch to running a supervisor **inside** proot (install `runit` or `supervisord` in Debian) and make `sv/bot/run` a thin `exec proot-distro login debian -- runsvdir ...`, so stop/restart stays inside one process tree.
+**Signal propagation through proot — verified broken, now fixed.** runit stops a service with SIGTERM, and proot does **not** forward it to the program it runs. On the phone, `sv restart bot` timed out (`got TERM`) while the old bot kept polling: new settings never applied, and a restart could leave two pollers on one token (Telegram `409 Conflict`). `sv/bot/run` therefore runs proot in the background, traps TERM itself, and signals the bot directly — SIGINT (a clean shutdown in `main.py`), then SIGTERM, then SIGKILL. After the fix: `sv restart bot` returns at once, exactly one bot process exists afterwards, and `kill -9` on the bot is recovered by runit within seconds, with no `Conflict` in the log.
 
 **Done when (kill tests):**
-1. `pkill -f finance-bot` → the bot is back within about 5 s.
-2. `sv restart bot` → the old PID is actually gone, the new one answers, and Telegram does not report a conflict.
+1. Kill the bot (`kill -9 <pid>`) → the bot is back within about 5 s. *(Passed on the phone.)*
+2. `sv restart bot` → the old PID is actually gone, the new one answers, and Telegram does not report a conflict. *(Passed on the phone after the fix above.)*
 3. Swipe Termux away from recents → the bot is still answering.
 4. Leave the screen off overnight → the bot still answers in the morning and Healthchecks.io shows no gaps.
 5. Reboot the phone and unlock it once → everything is back with no manual steps.

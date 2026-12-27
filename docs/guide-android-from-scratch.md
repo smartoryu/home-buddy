@@ -37,7 +37,9 @@ programmer. You do need patience and the ability to copy and paste.
 > bot software, migrations, services, watchdog) were run on a real Samsung Galaxy A34 (Android 16)
 > in December 2026, and are the ones that worked. Some things were **not** exercised end to end,
 > and are marked *(not yet tested on a phone)*:
-> - chatting with the bot using a live Telegram token (Part 12) and the kill-tests in it;
+> - chatting with the bot in Telegram (Part 12). The bot itself has been started with a real token
+>   and verified healthy, and the "force-quit and it comes back" tests passed, but the chat steps
+>   (`/start`, saving an expense, `/laporan`) were not walked through;
 > - the online backup and alert services (Part 13);
 > - how the phone behaves after a reboot;
 > - **Part 7 as written.** The author connected through the USB cable with a key instead of the
