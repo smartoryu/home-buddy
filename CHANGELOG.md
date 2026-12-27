@@ -68,6 +68,10 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **infra:** Alert on real problems from the watchdog
 - **infra:** Add a daily summary message
 - **infra:** Add hb-set-ai-key to manage the bot's AI provider keys
+- **infra:** Let hb-notify send a file
+- **infra:** Back up to Telegram, encrypted with a public key only
+- **infra:** Add hb-restore-drill to prove a backup restores
+- **infra:** Alert when backups stop, and show their age in the summary
 
 
 ### Infrastructure
@@ -86,6 +90,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **infra:** Cover when the alerting scripts send a message
 - **infra:** Cover hb-set-ai-key against a mock provider
 - **infra:** Use obviously fake keys so gitleaks stops flagging the fixtures
+- **infra:** Cover the encrypted backup, the restore drill and backup staleness
 
 
 
