@@ -18,6 +18,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **infra:** Stay quiet on the watchdog's first run
 - **test:** Do not let the settings defaults test inherit DATABASE_URL
 - **infra:** Treat Gemini's 400 for a bad key as a rejected key
+- **infra:** Keep PostgreSQL notices out of the restore drill's output
 
 
 ### Chores
@@ -43,6 +44,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - Describe the built-in alerts and the daily summary
 - Drop Healthchecks.io and Grafana Cloud from the plan
 - Use hb-set-ai-key instead of editing .env by hand
+- Describe the encrypted Telegram backup and how to restore it
 
 
 ### Features
@@ -72,6 +74,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **infra:** Back up to Telegram, encrypted with a public key only
 - **infra:** Add hb-restore-drill to prove a backup restores
 - **infra:** Alert when backups stop, and show their age in the summary
+- **infra:** Add hb-set-backup-key to choose the backup's public key
 
 
 ### Infrastructure
