@@ -12,8 +12,8 @@
 # What it installs:
 #   runit services  postgres, crond, bot        → $PREFIX/var/service/   (sshd's own service is just switched on)
 #   boot hook                                    → ~/.termux/boot/start-services
-#   commands        hb-watchdog hb-notify hb-digest hb-set-ai-key hb-backup hb-restore-drill
-#                   home-buddy-deploy → ~/bin/
+#   commands        hb-watchdog hb-notify hb-digest hb-set-ai-key hb-set-backup-key hb-backup
+#                   hb-restore-drill home-buddy-deploy → ~/bin/
 #   crontab         watchdog every 2 min, backup 02:30 daily, summary message 08:00 daily
 #   shell           SVDIR + ~/bin on PATH for ssh and login shells (~/.bashrc, ~/.profile)
 #   config          android.env (first run only)  → ~/.config/home-buddy/ (chmod 600)
@@ -95,6 +95,7 @@ install -m 755 "$SRC/digest.sh" "$HOME_DIR/bin/hb-digest"
 install -m 755 "$SRC/set-ai-key.sh" "$HOME_DIR/bin/hb-set-ai-key"
 install -m 755 "$SRC/backup.sh" "$HOME_DIR/bin/hb-backup"
 install -m 755 "$SRC/restore.sh" "$HOME_DIR/bin/hb-restore-drill"
+install -m 755 "$SRC/set-backup-key.sh" "$HOME_DIR/bin/hb-set-backup-key"
 install -m 755 "$SRC/deploy.sh" "$HOME_DIR/bin/home-buddy-deploy"
 
 log "shell environment"

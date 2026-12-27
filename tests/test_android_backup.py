@@ -492,3 +492,55 @@ def test_a_different_schema_version_is_called_out(phone: Phone) -> None:
     assert result.returncode == 0
     assert "schema version: backup 0001, live 0002" in result.stdout
     assert "schema version differs" in result.stdout
+
+
+# --- hb-set-backup-key --------------------------------------------------------------------------
+
+
+def _recipient(phone: Phone) -> str:
+    for line in phone.android_env.read_text().splitlines():
+        if line.startswith("BACKUP_AGE_RECIPIENT="):
+            return line.split("=", 1)[1]
+    return "<missing>"
+
+
+def test_a_public_key_is_saved_and_replaces_the_old_one(phone: Phone) -> None:
+    phone.write_env(PGDATABASE="homebuddy", BACKUP_AGE_RECIPIENT=PUBKEY_2)
+    result = phone.run("set-backup-key.sh", PUBKEY)
+
+    assert result.returncode == 0, result.stderr
+    assert _recipient(phone) == PUBKEY
+    assert phone.android_env.read_text().count("BACKUP_AGE_RECIPIENT=") == 1
+    assert "PGDATABASE=homebuddy" in phone.android_env.read_text()  # nothing else was lost
+    assert oct(phone.android_env.stat().st_mode & 0o777) == "0o600"
+
+
+def test_two_public_keys_are_accepted(phone: Phone) -> None:
+    assert phone.run("set-backup-key.sh", f"{PUBKEY},{PUBKEY_2}").returncode == 0
+    assert _recipient(phone) == f"{PUBKEY},{PUBKEY_2}"
+
+
+def test_a_private_key_is_refused_and_never_printed(phone: Phone) -> None:
+    secret = "AGE-SECRET-KEY-1" + "Q" * 50
+    before = phone.android_env.read_text()
+    result = phone.run("set-backup-key.sh", secret)
+
+    assert result.returncode == 1 and "PRIVATE key" in result.stderr
+    assert secret not in result.stdout + result.stderr
+    assert phone.android_env.read_text() == before
+
+
+def test_garbage_and_a_good_key_next_to_a_bad_one_are_refused(phone: Phone) -> None:
+    before = phone.android_env.read_text()
+    for bad in ("hello", "age1short", f"{PUBKEY},notakey"):
+        assert phone.run("set-backup-key.sh", bad).returncode == 1, bad
+    assert phone.android_env.read_text() == before
+
+
+def test_showing_and_removing_the_key(phone: Phone) -> None:
+    shown = phone.run("set-backup-key.sh").stdout
+    assert "key 1:" in shown and PUBKEY not in shown  # only a recognisable fragment
+
+    assert phone.run("set-backup-key.sh", "--remove").returncode == 0
+    assert _recipient(phone) == ""
+    assert "Telegram backups are off" in phone.run("set-backup-key.sh").stdout
