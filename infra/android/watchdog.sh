@@ -14,9 +14,8 @@
 # lasts, one "resolved" when it ends. A message that could not be delivered is retried on the
 # next run. `touch ~/.cache/home-buddy/maintenance` silences everything while you work on it.
 #
-# Optional Healthchecks.io dead-man ping (HC_PING_URL): still supported, off when empty.
-# Nothing running ON the phone can report that the phone is dead; that needs an outside service
-# (see docs/plan-android-host.md) — the 08:00 hb-digest message not arriving is the free signal.
+# Nothing running ON the phone can report that the phone is dead: the 08:00 hb-digest message not
+# arriving is the signal for that.
 #
 # Silent when everything is fine; logs only on trouble (cron appends to ~/logs/watchdog.log).
 
@@ -123,13 +122,6 @@ alert_clear() {
     fi
 }
 
-# ping_hc <suffix> <message>: optional Healthchecks.io; suffix "" = success, "/fail" = failure.
-ping_hc() {
-    [ -n "${HC_PING_URL:-}" ] || return 0
-    curl -fsS -m 10 --retry 2 -o /dev/null --data-raw "${2:-}" "${HC_PING_URL}${1:-}" \
-        || log "WARN: Healthchecks.io ping failed"
-}
-
 # --- phone rebooted? ---------------------------------------------------------------------------
 boot_id="$(cat "${HB_BOOT_ID_FILE:-/proc/sys/kernel/random/boot_id}" 2>/dev/null || true)"
 if [ -n "$boot_id" ]; then
@@ -146,7 +138,6 @@ if [ -n "$boot_id" ]; then
 fi
 
 # --- battery -----------------------------------------------------------------------------------
-battery_problem=""
 if command -v termux-battery-status >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
     battery="$(timeout 15 termux-battery-status 2>/dev/null || true)"
     if [ -n "$battery" ]; then
@@ -155,7 +146,6 @@ if command -v termux-battery-status >/dev/null 2>&1 && command -v jq >/dev/null 
         level="$(printf '%s' "$battery" | jq -r '.percentage // empty' 2>/dev/null)"
 
         if [ -n "$temp" ] && awk -v t="$temp" -v m="$MAX_TEMP_C" 'BEGIN { exit !(t > m) }'; then
-            battery_problem="battery hot: ${temp}C (limit ${MAX_TEMP_C}C)"
             alert_raise battery-hot "The phone's battery is hot: ${temp}°C (limit ${MAX_TEMP_C}°C). Move it somewhere cooler and uncovered."
         elif [ -n "$temp" ] && awk -v t="$temp" -v m="$MAX_TEMP_C" 'BEGIN { exit !(t <= m - 3) }'; then
             # Cleared only once it is 3 degrees under the limit, so it cannot flap around it.
@@ -163,7 +153,6 @@ if command -v termux-battery-status >/dev/null 2>&1 && command -v jq >/dev/null 
         fi
 
         if [ "$plugged" = "UNPLUGGED" ]; then
-            [ -n "$battery_problem" ] || battery_problem="phone is off the charger (battery ${level}%)"
             alert_raise unplugged "The phone is off the charger (battery ${level}%). It will stop when the battery runs out."
         elif [ -n "$plugged" ]; then
             alert_clear unplugged "The phone is charging again (battery ${level}%)."
@@ -214,12 +203,6 @@ if body="$(curl -fsS -m 5 "$HEALTH_URL" 2>&1)"; then
     fi
 
     alert_clear bot "The bot is healthy again."
-    if [ -n "$battery_problem" ]; then
-        log "WARN: $battery_problem"
-        ping_hc /fail "$battery_problem"
-    else
-        ping_hc "" "ok"
-    fi
     exit 0
 fi
 
@@ -240,11 +223,9 @@ if [ "$fails" -ge "$FAIL_THRESHOLD" ]; then
         sv restart bot || log "ERROR: sv restart bot failed"
         event watchdog-restart
         alert_raise bot "The bot stopped answering for $((FAIL_THRESHOLD * 2)) minutes and was restarted automatically. Last error: ${reason}"
-        ping_hc /fail "bot unhealthy for $FAIL_THRESHOLD checks, restarted"
     else
         log "bot is stopped on purpose (sv status: $(sv status bot 2>&1)) — not restarting"
         alert_raise bot "The bot is stopped, and it will not restart by itself. Start it with: sv up bot"
-        ping_hc /fail "bot is down"
     fi
 fi
 exit 1

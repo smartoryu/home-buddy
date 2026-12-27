@@ -3,8 +3,8 @@
 #
 # A thin Termux wrapper around the repo's infra/backup.sh — the same pg_dump → restic → forget
 # script the VPS sidecar runs, so there is one backup procedure, not two. This wrapper only adds
-# what is phone-specific: load android.env, find the script inside the proot rootfs, ping
-# Healthchecks.io (start / success / exit code), and clear old local dumps.
+# what is phone-specific: load android.env, find the script inside the proot rootfs, tell you
+# when it fails (hb-notify), and clear old local dumps.
 #
 # Exit codes pass through from infra/backup.sh: 0 ok, 1 dump failed, 2 restic failed.
 
@@ -40,12 +40,6 @@ fi
 
 export BACKUP_DIR="${BACKUP_DIR:-$HOME_DIR/backups}"
 
-hc() { # hc <suffix>
-    [ -n "${HC_BACKUP_PING_URL:-}" ] || return 0
-    curl -fsS -m 10 --retry 2 -o /dev/null "${HC_BACKUP_PING_URL}${1:-}" || true
-}
-
-hc /start
 sh "$SCRIPT"
 rc=$?
 
@@ -53,9 +47,7 @@ rc=$?
 # "no RESTIC_REPOSITORY" and crashed-mid-run cases so the phone's storage cannot fill up.
 find "$BACKUP_DIR" -name '*.dump' -mtime +3 -delete 2>/dev/null || true
 
-if [ "$rc" -eq 0 ]; then
-    hc ""
-else
-    hc "/$rc"
+if [ "$rc" -ne 0 ] && [ -x "${HB_BIN_DIR:-$HOME_DIR/bin}/hb-notify" ]; then
+    "${HB_BIN_DIR:-$HOME_DIR/bin}/hb-notify" "🔴 Last night's backup failed (exit $rc: 1 = database dump, 2 = upload). Details: ~/logs/backup.log" || true
 fi
 exit "$rc"
