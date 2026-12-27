@@ -82,6 +82,7 @@ Cron and `deploy.sh` set `SVDIR` themselves; the login-shell wrapper only matter
 - **proot fails to start on some devices** with a seccomp error: try `export PROOT_NO_SECCOMP=1`
   in `sv/bot/run` and `deploy.sh`.
 - **After a reboot nothing starts until the phone is unlocked once** (plan R1).
+- **Only one thing may start sshd, crond or postgres at boot.** `bootstrap.sh` warns if another script in `~/.termux/boot/` does; move such scripts aside (they fight the supervisor: after a reboot the hand-started daemon holds the port or pid file and the runit service fails in a loop).
 - **Update Termux packages only with `hb-update-termux`**, not `pkg upgrade` directly. A half-upgraded package set took sshd down once (`libcrypto.so.4 not found`), and upgrading under a running Postgres or bot leaves the old binaries loaded.
 - **The cron logs trim themselves**: `hb-digest` (08:00) cuts `watchdog.log`, `digest.log` and `backup.log` back to their newest half once they pass `LOG_MAX_KB` (1024).
 

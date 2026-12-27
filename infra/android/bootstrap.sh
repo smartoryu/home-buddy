@@ -86,6 +86,15 @@ fi
 log "boot hook"
 mkdir -p "$HOME_DIR/.termux/boot"
 install -m 755 "$SRC/boot/start-services" "$HOME_DIR/.termux/boot/start-services"
+# Another boot script starting sshd/crond/postgres by hand fights the supervisor: after a reboot
+# the hand-started copy holds the port or pid file and the runit service fails in a loop.
+for f in "$HOME_DIR/.termux/boot/"*; do
+    name="$(basename "$f")"
+    [ -f "$f" ] && [ "$name" != "start-services" ] || continue
+    if grep -qE '(^|[^[:alnum:]_])(sshd|crond|postgres)([^[:alnum:]_]|$)' "$f"; then
+        warn "boot script $name also starts sshd/crond/postgres — the supervisor already does. Move it aside: mv ~/.termux/boot/$name ~/boot-legacy/"
+    fi
+done
 
 log "commands → ~/bin"
 mkdir -p "$HOME_DIR/bin" "$HOME_DIR/logs"
