@@ -806,11 +806,6 @@ Telegram, install the free **ntfy** app (<https://ntfy.sh>), subscribe to a **lo
 name** that nobody could guess (anyone who knows the name can read your alerts), and put the same
 name in `android.env` as `NTFY_TOPIC=your-long-random-name`.
 
-**An outside watchman (optional, later).** To be told even when the *whole phone* is dead, an
-outside service must notice the silence. **Healthchecks.io** does this for free: create a check
-(*period 5 minutes, grace 5 minutes*), add its Telegram integration, and put its ping URL in
-`android.env` as `HC_PING_URL=`. Leave it empty to skip.
-
 ### 13.2 Backups — a nightly copy kept somewhere else
 
 The phone makes a copy of the database every night at 02:30 and uploads it, encrypted, to online

@@ -37,7 +37,7 @@ Android (no root)
     │   ├── sv sshd       → openssh on :8022, key-only, reached through Tailscale
     │   └── sv crond      → watchdog (every 2 min), nightly pg_dump + restic backup
     └── Tailscale (Android app), for remote SSH from the Mac
-External: Healthchecks.io dead-man switch → alerts you on Telegram if the phone goes silent
+Alerts: hb-watchdog / hb-digest message you through the bot itself (no outside service)
 ```
 
 **Why this split:**
@@ -147,12 +147,12 @@ The scripts are written and shellchecked; full reference in [`infra/android/READ
 | `sv/bot/log/run` | Termux | `svlogd -tt ~/logs/bot` (rotated logs) |
 | `in-repo.sh` | proot | `cd` into the checkout, export `.env` (the AI keys and alembic's `DATABASE_URL` come from `os.environ`, which Docker's `env_file` did on the VPS), `TZ=Asia/Jakarta`, then `exec` the command. Used for the bot, migrations and the health check |
 | `boot/start-services` | Termux | goes in `~/.termux/boot/`: `termux-wake-lock; . $PREFIX/etc/profile.d/start-services.sh` |
-| `watchdog.sh` | Termux | cron, every 2 min: curl `/healthz`. On 3 failures in a row → `sv restart bot`. On success → ping Healthchecks.io. Also `termux-battery-status`: alert if temp > 45 °C or not charging |
-| `backup.sh` | Termux | thin wrapper that runs the repo's own `infra/backup.sh` (pg_dump → restic → forget; one procedure for VPS and phone) with `android.env`, Healthchecks.io start/success/exit-code pings, and pruning of stale local dumps |
+| `watchdog.sh` | Termux | cron, every 2 min: curl `/healthz`. On 3 failures in a row → `sv restart bot`. Messages you (hb-notify) about each real problem: bot down/restarted/crashed, temp > 45 °C, unplugged, low storage, reboot |
+| `backup.sh` | Termux | thin wrapper that runs the repo's own `infra/backup.sh` (pg_dump → restic → forget; one procedure for VPS and phone) with `android.env`, a message when it fails, and pruning of stale local dumps |
 | `deploy.sh` | Termux | installed as `home-buddy-deploy`: backup → `git checkout <ref>` → `uv sync --frozen` → `alembic upgrade head` → `sv restart bot` → health check (including `--db`). On failure it restores the previous commit; it cannot undo a migration that already ran |
 | `harden.sh` | Mac | the Phase-1 adb commands, idempotent, with `DRY_RUN=1` and a verify step; re-run after every One UI update |
 | `bootstrap.sh` | Termux | installs the services, boot hook, `hb-watchdog` / `hb-backup` / `home-buddy-deploy` commands, `android.env` and the crontab block from the repo checkout; holds back `postgres` and `bot` (a `down` file) until the cluster and `.env` exist |
-| `android.env.example` | Termux | config for watchdog/backup/deploy (Postgres credentials, restic, Healthchecks.io URLs) — not the bot's `.env` |
+| `android.env.example` | Termux | config for watchdog/backup/deploy (Postgres credentials, restic, alert limits, optional ntfy topic) — not the bot's `.env` |
 | `README.md` | — | runbook and daily commands |
 
 `sshd` has no file here: `termux-services` already ships it.
@@ -166,16 +166,16 @@ The scripts are written and shellchecked; full reference in [`infra/android/READ
 1. Kill the bot (`kill -9 <pid>`) → the bot is back within about 5 s. *(Passed on the phone.)*
 2. `sv restart bot` → the old PID is actually gone, the new one answers, and Telegram does not report a conflict. *(Passed on the phone after the fix above.)*
 3. Swipe Termux away from recents → the bot is still answering.
-4. Leave the screen off overnight → the bot still answers in the morning and Healthchecks.io shows no gaps.
+4. Leave the screen off overnight → the bot still answers in the morning and the 08:00 summary arrived.
 5. Reboot the phone and unlock it once → everything is back with no manual steps.
 
 ### Phase 6: alerts, monitoring + backups (20 min)
 
 **Alerts (built, tested on the phone).** `hb-notify` messages you through the bot you already run (token and id read from its own `.env`; sending needs no polling, so it cannot conflict with the running bot), with an optional ntfy channel. `hb-watchdog` turns problems into *states*: one message on start, a reminder every `REMIND_HOURS`, one on resolution, retry when delivery fails, and a `maintenance` file to silence it. It covers a restarted or stopped bot, a crash runit recovered (detected by the bot's **start time**, so a crash loop is caught too), a hot battery (with hysteresis), unplugging, low storage and a phone reboot. `hb-digest` sends a summary at 08:00. 26 tests cover the timing (`tests/test_android_alerts.py`), and each message type was triggered on the real phone.
 
-**The limit of free, on-phone alerting.** Every alert comes *from the phone*, so none can report that the phone is dead or offline. The free substitute is the 08:00 digest: not arriving by about 08:30 means go and look. Closing the gap fully needs an outside dead-man switch. Healthchecks.io's free tier (20 checks, Telegram integration) fits and is already wired in: put the ping URL in `HC_PING_URL`. It is optional and left off for now.
+**The limit of free, on-phone alerting.** Every alert comes *from the phone*, so none can report that the phone is dead or offline. The free substitute is the 08:00 digest: not arriving by about 08:30 means go and look. Outside services (Healthchecks.io, Grafana Cloud) were considered and **dropped**: the digest is the accepted signal for a dead phone.
 
-**Metrics / dashboards: deferred.** A free option researched but not built: push a dozen numbers (battery, RAM, disk, bot uptime, DB size, newest transaction age) to Grafana Cloud's free tier (10k series, 14-day retention, Telegram alerting) with plain `curl`, no agent on the phone. Revisit if the digest stops being enough.
+**Metrics / dashboards: none.** The daily digest carries the numbers that matter (uptime, restarts, transactions, DB size, battery, storage).
 
 **Backups (not set up yet).**
 - Run `backup.sh` by hand once, then **run a restore drill**: restore the latest snapshot into a scratch database (`createdb hb_restore_test`) and compare row counts. This is the same rule as ADR 0003.
@@ -192,10 +192,10 @@ The scripts are written and shellchecked; full reference in [`infra/android/READ
 
 | # | Risk | Impact | Mitigation |
 |---|---|---|---|
-| R1 | **After any reboot, Android delivers BOOT_COMPLETED only after the first unlock** (file-based encryption). Termux:Boot waits until you unlock. | Bot down until someone unlocks the phone | Turn off auto-restart and auto-updates (Phase 1). Healthchecks.io alerts you. Optionally a UPS or power bank on the charger. Removing the lock screen is possible but not recommended for a phone that holds secrets. |
-| R2 | One UI updates reset the phantom-process or battery settings | Silent kills | Keep the Phase 1 adb commands in `infra/android/harden.sh` and re-run after every OS update. The watchdog and Healthchecks.io catch it. |
+| R1 | **After any reboot, Android delivers BOOT_COMPLETED only after the first unlock** (file-based encryption). Termux:Boot waits until you unlock. | Bot down until someone unlocks the phone | Turn off auto-restart and auto-updates (Phase 1). A "phone restarted" message arrives once it is back; a missing 08:00 summary means it is not. Optionally a UPS or power bank on the charger. Removing the lock screen is possible but not recommended for a phone that holds secrets. |
+| R2 | One UI updates reset the phantom-process or battery settings | Silent kills | Keep the Phase 1 adb commands in `infra/android/harden.sh` and re-run after every OS update. The watchdog's alerts and the 08:00 summary catch it. |
 | R3 | Battery swelling from 24/7 charging | Fire or hardware risk | 90% charge limit (already set), temperature alert, keep it out of direct sun and not under pillows, inspect it monthly. 292 cycles is fine for now. |
-| R4 | Home internet or power outage | Downtime | Long polling resumes on its own (startup network retry was added in 53ba46a). Telegram retains unconfirmed updates ~24 h, so a short outage loses no expense messages. Alerts come from Healthchecks.io. Acceptable for a household bot. |
+| R4 | Home internet or power outage | Downtime | Long polling resumes on its own (startup network retry was added in 53ba46a). Telegram retains unconfirmed updates ~24 h, so a short outage loses no expense messages. No alert can leave the phone while it is offline; the missing 08:00 summary is the signal. Acceptable for a household bot. |
 | R5 | Phone lost, stolen, or broken | Data loss | Nightly off-device restic backup with a restore drill. RPO 24 h, same as ADR 0003. |
 | R6 | Two bots polling one token | `409 Conflict`, missed updates | Phase 0 decision. Never start the phone bot while the VPS bot runs, except with a staging token. |
 | R7 | proot overhead | Somewhat slower Python | Not significant: the work is I/O-bound (Telegram/AI HTTP). Postgres runs natively. |
@@ -210,4 +210,4 @@ About 4–6 hours of hands-on work (proot + uv + Samsung settings + the runit-in
 - **`device_config` is writable on this phone** (confirmed over adb: `device_config list activity_manager` returns clean, `max_phantom_processes` is currently unset), so the Phase-1 hardening applies. It is firmware-dependent and must be re-run after One UI updates.
 - **`healthcheck.py --db` imports `psycopg`** and must run inside the venv; the native watchdog only curls `/healthz`, so the two are consistent.
 - **proot shares the host network namespace**, so the bot in proot reaches native Postgres at `127.0.0.1:5432` and the Termux-side watchdog reaches the bot's `127.0.0.1:8080` with no port mapping.
-- **Script behavior was tested on the Mac** with a mock health server, a mock Healthchecks.io and a stub `sv`: healthy → success ping; 3 consecutive 503s → `sv restart bot` + `/fail` ping; recovery → counter reset; backup wrapper → start/success/exit-code pings; `in-repo.sh` → `.env` exported, missing `.env` is a hard error. All scripts pass `shellcheck`. **Not yet tested on the phone itself** — that is what the Phase 4–5 "done when" checks are for.
+- **Script behavior was tested on the Mac** with a mock health server and a stub `sv` (initial version; alerting later got its own test suite, `tests/test_android_alerts.py`): 3 consecutive 503s → `sv restart bot`; recovery → counter reset; `in-repo.sh` → `.env` exported, missing `.env` is a hard error. All scripts pass `shellcheck`. **Not yet tested on the phone itself** — that is what the Phase 4–5 "done when" checks are for.
