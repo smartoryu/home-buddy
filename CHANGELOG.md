@@ -17,6 +17,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **infra:** Detect a bot restart by its start time, not by its uptime
 - **infra:** Stay quiet on the watchdog's first run
 - **test:** Do not let the settings defaults test inherit DATABASE_URL
+- **infra:** Treat Gemini's 400 for a bad key as a rejected key
 
 
 ### Chores
