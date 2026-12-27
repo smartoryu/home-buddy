@@ -40,6 +40,8 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - Add a beginner's guide to running the bot on an Android phone
 - Record the proot signal finding and the kill-test results from the phone
 - Describe the built-in alerts and the daily summary
+- Drop Healthchecks.io and Grafana Cloud from the plan
+- Use hb-set-ai-key instead of editing .env by hand
 
 
 ### Features
@@ -64,6 +66,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **infra:** Add hb-notify to message you through the bot or ntfy
 - **infra:** Alert on real problems from the watchdog
 - **infra:** Add a daily summary message
+- **infra:** Add hb-set-ai-key to manage the bot's AI provider keys
 
 
 ### Infrastructure
@@ -72,10 +75,15 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **infra:** Provision the vps and deploy on a tag
 
 
+### Refactoring
+- **infra:** Drop the Healthchecks.io pings
+
+
 ### Testing
 - End-to-end smoke test against a throwaway database
 - **finance-bot:** Prove the text handler wires the batch path
 - **infra:** Cover when the alerting scripts send a message
+- **infra:** Cover hb-set-ai-key against a mock provider
 
 
 
