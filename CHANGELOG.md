@@ -13,6 +13,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **infra:** Keep the bot service down while the Telegram token is empty
 - **infra:** Never let the watchdog start a bot that was stopped on purpose
 - **infra:** Pick the attached Android device instead of hardcoding a serial
+- **infra:** Stop the bot properly, because proot swallows SIGTERM
 
 
 ### Chores
