@@ -27,11 +27,11 @@ programmer. You do need patience and the ability to copy and paste.
 12. [Tell the bot its secrets](#part-10--tell-the-bot-its-secrets-5-minutes)
 13. [Make everything start by itself, and start the bot](#part-11--make-everything-start-by-itself-and-start-the-bot-10-minutes)
 14. [Try it out](#part-12--try-it-out)
-15. [Backups and alerts (strongly recommended)](#part-13--backups-and-alerts-strongly-recommended)
+15. [Alerts and backups](#part-13--alerts-and-backups)
 16. [Everyday use](#part-14--everyday-use)
 17. [When something goes wrong](#when-something-goes-wrong)
 18. [Moving existing data from another server (optional)](#moving-existing-data-from-another-server-optional)
-19. [Glossary](#glossary-what-the-words-mean)
+19. [Glossary](#glossary--what-the-words-mean)
 
 > **About this guide's accuracy.** The commands in Parts 6 and 8–11 (hardening, database, Debian,
 > bot software, migrations, services, watchdog) were run on a real Samsung Galaxy A34 (Android 16)
@@ -40,7 +40,8 @@ programmer. You do need patience and the ability to copy and paste.
 > - chatting with the bot in Telegram (Part 12). The bot itself has been started with a real token
 >   and verified healthy, and the "force-quit and it comes back" tests passed, but the chat steps
 >   (`/start`, saving an expense, `/laporan`) were not walked through;
-> - the online backup and alert services (Part 13);
+> - the online backup service (Part 13.2). The alerts and the daily summary (Part 13.1) *were*
+>   tested on the phone: each message type was triggered for real;
 > - how the phone behaves after a reboot;
 > - **Part 7 as written.** The author connected through the USB cable with a key instead of the
 >   Wi-Fi + password route described here. The commands are standard Termux/OpenSSH ones, but that
@@ -104,7 +105,7 @@ internet reaches *in* to your phone, so you do not open any "ports" on your rout
 - [ ] A **Telegram** account.
 - [ ] A **GitHub** account is *not* required — the code is public.
 - [ ] *(Optional, Part 2)* an account with an AI service, for reading receipt photos.
-- [ ] *(Recommended, Part 13)* free accounts at **Backblaze** (backups) and **Healthchecks.io** (alerts).
+- [ ] *(Recommended, Part 13)* a free account at **Backblaze** (backups). Alerts need no account.
 
 **Where the code is:** <https://github.com/smartoryu/home-buddy>
 
@@ -646,8 +647,9 @@ pg_ctl -D "$PREFIX/var/lib/postgresql" -m fast stop
 You now have all the pieces. This step installs the **supervisor** — a program that starts the
 database and the bot, restarts them if they crash, and starts them again after a reboot. The
 supervisor is called **runit**; each program it looks after is a **service**. It also installs:
-- a **watchdog**: every 2 minutes it asks the bot "are you alive?" (a **health check**) and
-  restarts it after 3 misses;
+- a **watchdog**: every 2 minutes it asks the bot "are you alive?" (a **health check**), restarts
+  it after 3 misses, and **messages you on Telegram** about real problems (Part 13);
+- a **daily summary** message at 08:00;
 - a **scheduled backup** at 02:30 every night (set up properly in Part 13);
 - a **start-up hook** so everything returns after a reboot.
 
@@ -740,14 +742,76 @@ The full command list: send `/help`. Full explanations: [`docs/setup-telegram.md
 
 ---
 
-## Part 13 — Backups and alerts (strongly recommended)
+## Part 13 — Alerts and backups
 
-*(Not yet tested on a phone.)*
+**What happens when something breaks?** Two things protect you. **Alerts** tell you quickly that
+something is wrong. **Backups** make sure you can recover. Alerts work out of the box, with no extra
+account. Backups need a free online storage account and are strongly recommended before you rely on
+the bot.
 
-**A phone can be dropped, stolen, or fail.** Right now your only copy of your expenses is on it.
-Do both of these before you rely on the bot.
+### 13.1 Alerts — the phone messages you on Telegram
 
-### 13.1 Backups — a nightly copy kept somewhere else
+The bot you already created can also send *you* messages. Nothing to sign up for: it uses the bot's
+token and your Telegram number (the `TELEGRAM_ADMIN_IDS` from Part 10). *This part was tested on a
+real phone, including each alert below.*
+
+> **One requirement:** you must have opened your bot in Telegram and pressed **Start** at least
+> once. Telegram does not let a bot message someone who has never talked to it.
+
+**You get a message when:**
+
+| Situation | Message starts with |
+| --- | --- |
+| The bot stopped answering for 6 minutes (it is restarted automatically) | 🔴 |
+| You stopped the bot on purpose (`sv down bot`) and left it stopped | 🔴 |
+| The bot crashed and restarted by itself | 🔄 |
+| The battery is hotter than 45 °C | 🔴 |
+| The phone is unplugged from the charger | 🔴 |
+| Phone storage is almost full (under 2 GB) | 🔴 |
+| The phone restarted | 📱 |
+| A problem ends | ✅ (says how long it lasted) |
+
+To avoid pestering you, each problem produces **one** message when it starts, a **reminder every 6
+hours** while it lasts, and **one** message when it is fixed. If Telegram cannot be reached at that
+moment, it tries again two minutes later instead of forgetting.
+
+**A daily summary at 08:00** (delivered without a sound): bot health and uptime, restarts, how many
+expenses were recorded, the month so far, battery, storage and whether backups exist. It has a
+second purpose: *if the phone dies or loses the internet, it cannot warn you, because the alerts
+come from the phone itself.* So **if the morning summary does not arrive by about 08:30, go and
+look at the phone.** It is the free substitute for an outside watchman.
+
+**Try it** (🔗 on the phone, through the computer). This sends you real messages:
+```bash
+hb-notify "Test: if you can read this, alerts work"
+hb-digest
+```
+Both should arrive within seconds. `hb-digest --print` shows the summary on screen instead.
+
+**Quiet mode while you work.** To stop alerts while you do maintenance:
+```bash
+touch ~/.cache/home-buddy/maintenance      # silence everything
+rm ~/.cache/home-buddy/maintenance         # back to normal
+```
+(The daily summary tells you if you forgot to turn it off.)
+
+**Change the limits** in `~/.config/home-buddy/android.env`: `MAX_TEMP_C` (45), `MIN_FREE_MB`
+(2048), `FAIL_THRESHOLD` (3 checks, 2 minutes apart), `REMIND_HOURS` (6).
+
+**For the battery and temperature alerts**, the **Termux:API** app from Part 4 must be installed
+and opened once. Without it, those two alerts are silently skipped; everything else still works.
+
+**A second channel (optional): ntfy.** If you also want alerts on an app that does not depend on
+Telegram, install the free **ntfy** app (<https://ntfy.sh>), subscribe to a **long, random topic
+name** that nobody could guess (anyone who knows the name can read your alerts), and put the same
+name in `android.env` as `NTFY_TOPIC=your-long-random-name`.
+
+**An outside watchman (optional, later).** To be told even when the *whole phone* is dead, an
+outside service must notice the silence. **Healthchecks.io** does this for free: create a check
+(*period 5 minutes, grace 5 minutes*), add its Telegram integration, and put its ping URL in
+`android.env` as `HC_PING_URL=`. Leave it empty to skip.
+
+### 13.2 Backups — a nightly copy kept somewhere else
 
 The phone makes a copy of the database every night at 02:30 and uploads it, encrypted, to online
 storage. The tool is **restic**; the storage can be any "S3-compatible" service. **Backblaze B2** has
@@ -784,31 +848,6 @@ a free tier (10 GB, far more than you need).
    You should see your backup listed. (The full restore routine, with a scratch database, is in
    [`docs/deploy-vps.md`](deploy-vps.md) under *Restore*.)
 
-### 13.2 Alerts — get a Telegram message if the phone goes silent
-
-If the phone dies, nothing running *on* it can tell you. So the phone **checks in** every 2 minutes
-with an outside service; if the check-ins stop, that service alerts you. This is called a
-**dead-man's switch**. We use **Healthchecks.io** (free).
-
-1. Create an account at <https://healthchecks.io>.
-2. Create a check named `home-buddy`: **Period 5 minutes**, **Grace time 5 minutes**.
-3. Under **Integrations**, add **Telegram** and follow the prompts, so alerts arrive in a chat.
-4. Copy the check's **ping URL** (it looks like `https://hc-ping.com/xxxxxxxx-xxxx-…`).
-5. 🔗 Put it in `android.env` (`nano ~/.config/home-buddy/android.env`):
-   ```
-   HC_PING_URL=<the ping URL>
-   ```
-6. (Optional) Make a second check, *Period 1 day, Grace 3 hours*, for the nightly backup and put its
-   URL in `HC_BACKUP_PING_URL=`.
-
-**Test it:** put the phone in **airplane mode** for about 12 minutes. You should get a Telegram
-alert. Turn Wi-Fi back on; you will get a "recovered" message.
-
-The watchdog also reports if the phone gets **hotter than 45 °C** or is **unplugged**. For that, the
-**Termux:API** app from Part 4 must have been opened at least once.
-
----
-
 ## Part 14 — Everyday use
 
 🖥️ Log in with `ssh hb-phone` (Part 11.2). Then:
@@ -823,12 +862,15 @@ The watchdog also reports if the phone gets **hotter than 45 °C** or is **unplu
 | Back up right now | `hb-backup` |
 | Update to the newest version | `home-buddy-deploy origin/main` *(backs up first, updates, and rolls the program back if the new version does not start)* |
 | See watchdog warnings | `cat ~/logs/watchdog.log` *(empty = no problems)* |
+| Silence alerts while I work | `touch ~/.cache/home-buddy/maintenance` *(delete the file to turn them back on)* |
+| Send myself a test alert / the summary | `hb-notify "test"` / `hb-digest` |
 
 > **Updating** replaces the program, not your data. It cannot undo a change to the database layout
 > if one has run — in that case restore from the backup it just took.
 
 **After a power cut or restart:** unlock the phone's screen once. Within about a minute the bot is
-back. If you are away, Healthchecks.io told you it was down.
+back, and you get a "the phone restarted" message. If the 08:00 summary does not arrive, the phone
+is offline.
 
 **After every Android update:** run `./infra/android/harden.sh` from the computer again, and check
 the Part 3.3 background settings are still off.
@@ -860,7 +902,7 @@ devices. Use the phone's Tailscale address (it starts with `100.`) instead of th
 | `database "homebuddy" does not exist` or login failures | Re-run Part 8's block (it is safe to repeat) and make sure the password in `.env` is the one in `~/.config/home-buddy/pg-password`. |
 | Everything worked yesterday, now the bot is dead after a restart | Unlock the phone. If it still is not back, `ssh hb-phone`, run `sv status …`, and read `tail ~/logs/bot/current`. |
 | Bot stops after some hours with the screen off | Android is freezing it. Redo Part 3.3 and Part 6; check Termux's battery setting is *Unrestricted*. |
-| Phone is hot | Move it somewhere cooler; remove the case; the watchdog alerts above 45 °C. If it stays hot, stop using it as a server. |
+| Phone is hot | Move it somewhere cooler; remove the case; you get an alert above 45 °C. If it stays hot, stop using it as a server. |
 | "Aku belum kenal kamu" | You are not a member yet: send `/start` (new household) or `/join <code>`. |
 | "Aku belum punya akses ke model AI" | No AI key set (Part 2/10). Manual text entry still works. |
 
@@ -911,7 +953,7 @@ to the phone:
 | **Daemon** | A program that runs quietly in the background, waiting for work. |
 | **Database** | An organised store of information (here, every expense) that programs can search quickly. |
 | **Debian** | A popular, stable version of Linux. |
-| **Dead-man's switch** | An alarm that goes off when a regular signal *stops* — used to detect that something died silently. |
+| **Dead-man's switch** | An alarm that goes off when a regular signal *stops* — used to detect that something died silently. The 08:00 summary is a simple version: you notice when it *stops* arriving. |
 | **Developer options** | A hidden Android settings menu with advanced switches. |
 | **Doze** | Android's deep-sleep mode that freezes background apps to save battery. |
 | **F-Droid** | An app store for free, open-source Android apps. |

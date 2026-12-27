@@ -169,11 +169,18 @@ The scripts are written and shellchecked; full reference in [`infra/android/READ
 4. Leave the screen off overnight → the bot still answers in the morning and Healthchecks.io shows no gaps.
 5. Reboot the phone and unlock it once → everything is back with no manual steps.
 
-### Phase 6: monitoring + backups (20 min)
-- On Healthchecks.io (free), create a check with period 5 min and grace 5 min, and connect the Telegram integration. It replaces Gatus: monitoring from inside the phone can't report that the phone is dead.
+### Phase 6: alerts, monitoring + backups (20 min)
+
+**Alerts (built, tested on the phone).** `hb-notify` messages you through the bot you already run (token and id read from its own `.env`; sending needs no polling, so it cannot conflict with the running bot), with an optional ntfy channel. `hb-watchdog` turns problems into *states*: one message on start, a reminder every `REMIND_HOURS`, one on resolution, retry when delivery fails, and a `maintenance` file to silence it. It covers a restarted or stopped bot, a crash runit recovered (detected by the bot's **start time**, so a crash loop is caught too), a hot battery (with hysteresis), unplugging, low storage and a phone reboot. `hb-digest` sends a summary at 08:00. 26 tests cover the timing (`tests/test_android_alerts.py`), and each message type was triggered on the real phone.
+
+**The limit of free, on-phone alerting.** Every alert comes *from the phone*, so none can report that the phone is dead or offline. The free substitute is the 08:00 digest: not arriving by about 08:30 means go and look. Closing the gap fully needs an outside dead-man switch. Healthchecks.io's free tier (20 checks, Telegram integration) fits and is already wired in: put the ping URL in `HC_PING_URL`. It is optional and left off for now.
+
+**Metrics / dashboards: deferred.** A free option researched but not built: push a dozen numbers (battery, RAM, disk, bot uptime, DB size, newest transaction age) to Grafana Cloud's free tier (10k series, 14-day retention, Telegram alerting) with plain `curl`, no agent on the phone. Revisit if the digest stops being enough.
+
+**Backups (not set up yet).**
 - Run `backup.sh` by hand once, then **run a restore drill**: restore the latest snapshot into a scratch database (`createdb hb_restore_test`) and compare row counts. This is the same rule as ADR 0003.
 
-**Done when:** the restore drill passes, and switching on airplane mode produces a Telegram alert within about 10 min.
+**Done when:** the restore drill passes. Alerts were verified by forcing each condition (hot battery, unplugged charger, bot stopped, bot killed) and receiving the message.
 
 ### Phase 7: deploy flow + cutover
 - **Deploy from the Mac:** `ssh hb-phone home-buddy-deploy v0.x.y` (installed by `bootstrap.sh`; takes a tag, sha, or `origin/<branch>`). Re-run `bootstrap.sh` after a deploy that changes anything under `infra/android/`.

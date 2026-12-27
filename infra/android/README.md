@@ -20,8 +20,10 @@ Postgres, runit, cron and the scripts run **natively in Termux**. The checkout l
 | `sv/bot/run`, `sv/bot/log/run` | Termux | `$PREFIX/var/service/bot/` | Waits for Postgres, then runs the bot in proot; logs to `~/logs/bot/`. |
 | `in-repo.sh` | proot | stays in the checkout | `cd` to the repo, export `.env`, `exec` the command. Used by the bot, migrations and the health check. |
 | `boot/start-services` | Termux | `~/.termux/boot/` | Wake lock + start runit after boot (and the first unlock). |
-| `watchdog.sh` | Termux | `~/bin/hb-watchdog` | Cron every 2 min: health check, restart after 3 failures, Healthchecks.io ping, battery check. |
-| `backup.sh` | Termux | `~/bin/hb-backup` | Wraps `infra/backup.sh` (pg_dump → restic) with config + Healthchecks.io pings. |
+| `watchdog.sh` | Termux | `~/bin/hb-watchdog` | Cron every 2 min: health check, restart after 3 failures, and a Telegram message for each real problem (bot down/restarted/crashed, hot battery, unplugged, low storage, reboot). Optional Healthchecks.io ping. |
+| `notify.sh` | Termux | `~/bin/hb-notify` | `hb-notify "text"`: message you via the bot (token + id from its `.env`) and/or ntfy. |
+| `digest.sh` | Termux | `~/bin/hb-digest` | Cron 08:00: daily summary. Not arriving = the phone is offline. `--print` to preview. |
+| `backup.sh` | Termux | `~/bin/hb-backup` | Wraps `infra/backup.sh` (pg_dump → restic) with config + optional Healthchecks.io pings. |
 | `deploy.sh` | Termux | `~/bin/home-buddy-deploy` | backup → checkout → `uv sync` → migrate → restart → health → rollback on failure. |
 | `android.env.example` | — | `~/.config/home-buddy/android.env` | Config for the three commands above (not the bot's `.env`). |
 
@@ -40,7 +42,17 @@ ssh hb-phone 'bash -lc "hb-backup"'                           # backup now
 ssh hb-phone 'bash -lc "home-buddy-deploy v0.4.0"'            # ship a tag
 ssh hb-phone 'tail -f ~/logs/bot/current'                     # live bot log (no login shell needed)
 ssh hb-phone 'tail ~/logs/watchdog.log'                       # only has lines when something was wrong
+ssh hb-phone 'bash -lc "hb-notify test; hb-digest --print"'     # try the alerts / preview the summary
+ssh hb-phone 'touch ~/.cache/home-buddy/maintenance'          # silence alerts while you work
+ssh hb-phone 'rm ~/.cache/home-buddy/maintenance'             # ...and turn them back on
 ```
+
+### Alerts: how they behave
+
+A problem is a *state*: one message when it starts (🔴), a reminder every `REMIND_HOURS` (6) while it lasts, one when it ends (✅). A message that cannot be delivered is retried on the next run (2 min). State lives in `~/.cache/home-buddy/alerts/`; `events.log` there feeds the daily summary. Limits and the optional ntfy topic are in `android.env`.
+
+Every alert originates on the phone, so none can say the phone itself is dead. The 08:00 summary not arriving is the free signal for that; `HC_PING_URL` (Healthchecks.io) closes the gap if you want it.
+
 
 Cron and `deploy.sh` set `SVDIR` themselves; the login-shell wrapper only matters for your own ssh use.
 
