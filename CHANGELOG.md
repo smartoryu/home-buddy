@@ -35,6 +35,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **finance-bot:** Add README for the app
 - Refresh the root README for a public repo
 - Add a beginner's guide to running the bot on an Android phone
+- Record the proot signal finding and the kill-test results from the phone
 
 
 ### Features
