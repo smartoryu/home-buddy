@@ -20,8 +20,8 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "infra" / "android" / "set-ai-key.sh"
-GOOD = "sk-good-0123456789abcdef"
-OTHER = "sk-other-0123456789abcdef"
+GOOD = "fake-good-key-aaaaaaaaaaaa"
+OTHER = "fake-other-key-bbbbbbbbbbb"
 
 pytestmark = pytest.mark.skipif(shutil.which("jq") is None, reason="needs jq")
 
@@ -44,7 +44,7 @@ class Phone:
         self.env_file.parent.mkdir()
         self.env_file.write_text(
             "TELEGRAM_BOT_TOKEN=123:abc\nDATABASE_URL=postgresql+psycopg://u:p@h/db\n"
-            "DEEPSEEK_API_KEY=sk-old-0123456789abcdef\n"
+            "DEEPSEEK_API_KEY=fake-old-key-cccccccccccc\n"
         )
         self.env_file.chmod(0o600)
         self.providers = root / "providers.toml"
@@ -152,10 +152,10 @@ def test_listing_shows_which_providers_have_a_key_without_revealing_it(phone: Ph
     result = phone.run()
 
     assert result.returncode == 0, result.stderr
-    assert "DEEPSEEK_API_KEY" in result.stdout and "ends in …cdef" in result.stdout
+    assert "DEEPSEEK_API_KEY" in result.stdout and "ends in …cccc" in result.stdout
     assert "GEMINI_API_KEY" in result.stdout and "not set" in result.stdout
     assert "LOCAL_AI_API_KEY" in result.stdout  # api_key_env from the TOML is honoured
-    assert "sk-old-0123456789abcdef" not in result.stdout
+    assert "fake-old-key-cccccccccccc" not in result.stdout
 
 
 def test_a_good_key_replaces_the_old_one_keeps_the_rest_and_restarts(phone: Phone) -> None:
@@ -177,7 +177,7 @@ def test_a_good_key_replaces_the_old_one_keeps_the_rest_and_restarts(phone: Phon
 
 def test_a_rejected_key_is_never_saved_and_the_bot_is_not_touched(phone: Phone) -> None:
     before = phone.env_file.read_text()
-    result = phone.run("deepseek", key="sk-wrong-0123456789abcdef")
+    result = phone.run("deepseek", key="fake-wrong-key-dddddddddd")
 
     assert result.returncode == 1
     assert "rejected the key (HTTP 401)" in result.stderr
@@ -187,7 +187,7 @@ def test_a_rejected_key_is_never_saved_and_the_bot_is_not_touched(phone: Phone) 
 
 def test_a_gemini_style_400_for_a_bad_key_counts_as_rejected(phone: Phone) -> None:
     before = phone.env_file.read_text()
-    result = phone.run("gemini", key="AIza-wrong-0123456789abcdef")
+    result = phone.run("gemini", key="fake-gemini-key-eeeeeeeeee")
 
     assert result.returncode == 1
     assert "invalid API key" in result.stderr and "--no-verify" not in result.stderr
@@ -199,7 +199,7 @@ def test_a_new_provider_key_is_added(phone: Phone) -> None:
 
     assert result.returncode == 0, result.stderr
     assert phone.saved()["GEMINI_API_KEY"] == GOOD
-    assert phone.saved()["DEEPSEEK_API_KEY"] == "sk-old-0123456789abcdef"
+    assert phone.saved()["DEEPSEEK_API_KEY"] == "fake-old-key-cccccccccccc"
 
 
 def test_a_model_the_provider_does_not_list_is_a_warning_not_a_failure(phone: Phone) -> None:
@@ -232,7 +232,7 @@ def test_bad_input_is_refused_before_anything_happens(phone: Phone) -> None:
     assert phone.run("deepseek", key="").returncode == 2
     assert phone.run("deepseek", key="short").returncode == 1
     # A value that could break out of the .env line when the file is sourced by a shell.
-    injection = phone.run("deepseek", key="sk-0123456789abcdef;rm-rf")
+    injection = phone.run("deepseek", key="fake-key-ffffffffffff;rm-rf")
     assert injection.returncode == 1 and "unexpected characters" in injection.stderr
 
     assert phone.env_file.read_text() == before

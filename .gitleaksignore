@@ -1,0 +1,8 @@
+# Findings gitleaks reports in past commits that are not secrets. Each line is a fingerprint
+# (commit:file:rule:line). The current tree must stay clean; add lines here only for history.
+#
+# Fake API keys used as fixtures in tests/test_android_ai_key.py before they were replaced with
+# obviously fake, low-entropy values.
+6e8160b5a300fac5ac030656c3713824fee1b2ff:tests/test_android_ai_key.py:generic-api-key:174
+6e8160b5a300fac5ac030656c3713824fee1b2ff:tests/test_android_ai_key.py:generic-api-key:220
+44bd7d47197311f2ea85ecdf371944611d0f7799:tests/test_android_ai_key.py:generic-api-key:190
