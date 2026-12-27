@@ -104,8 +104,21 @@ if command -v termux-battery-status >/dev/null 2>&1; then
 fi
 add "💾 Storage: $(df -Pk "$HOME_DIR" | awk 'NR == 2 { printf "%.1f GB free (%s used)", $4 / 1048576, $5 }'), memory: $(free -m 2>/dev/null | awk '/^Mem:/ { printf "%.1f GB available", $7 / 1024 }')"
 
-if [ -n "${RESTIC_REPOSITORY:-}" ]; then
-    add "📦 Backups: configured ($(basename "${RESTIC_REPOSITORY%%:*}"))"
+if [ -n "${BACKUP_AGE_RECIPIENT:-}${RESTIC_REPOSITORY:-}" ]; then
+    where=""
+    [ -n "${BACKUP_AGE_RECIPIENT:-}" ] && where="Telegram"
+    [ -n "${RESTIC_REPOSITORY:-}" ] && where="${where:+$where + }storage service"
+    last_backup="$(cat "$STATE_DIR/last-backup" 2>/dev/null || true)"
+    if [ -z "$last_backup" ]; then
+        add "📦 Backups ($where): set up, none has run yet (the first is at 02:30)"
+    else
+        since=$(($(date +%s) - last_backup))
+        if [ "$since" -ge $((${BACKUP_MAX_AGE_HOURS:-36} * 3600)) ]; then
+            add "⚠️ Backups ($where): last OK $(fmt_dur "$since") ago, OVERDUE"
+        else
+            add "📦 Backups ($where): last OK $(fmt_dur "$since") ago"
+        fi
+    fi
 else
     add "📦 Backups: NOT configured, so there is no copy of the data off this phone"
 fi

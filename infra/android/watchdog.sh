@@ -8,6 +8,7 @@
 #   bot restarted  the bot's uptime went backwards: it crashed and runit brought it back.
 #   battery        hotter than MAX_TEMP_C, or off the charger.
 #   storage        less than MIN_FREE_MB free.
+#   backups        a destination is configured but the last success is older than BACKUP_MAX_AGE_HOURS.
 #   phone reboot   the kernel boot id changed.
 #
 # Problems are *states*: one message when it starts, a reminder every REMIND_HOURS while it
@@ -40,6 +41,7 @@ FAIL_THRESHOLD="${FAIL_THRESHOLD:-3}"
 MAX_TEMP_C="${MAX_TEMP_C:-45}"
 MIN_FREE_MB="${MIN_FREE_MB:-2048}"
 REMIND_HOURS="${REMIND_HOURS:-6}"
+BACKUP_MAX_AGE_HOURS="${BACKUP_MAX_AGE_HOURS:-36}"
 # cron has no SVDIR; without it `sv` cannot find the services.
 export SVDIR="${SVDIR:-$PREFIX/var/service}"
 
@@ -167,6 +169,21 @@ if [ -n "$free_mb" ]; then
         alert_raise disk-low "Phone storage is almost full: ${free_mb} MB free (alert below ${MIN_FREE_MB} MB). The database and backups need room."
     elif [ "$free_mb" -ge $((MIN_FREE_MB + 512)) ]; then
         alert_clear disk-low "Phone storage is OK again (${free_mb} MB free)."
+    fi
+fi
+
+# --- backups -----------------------------------------------------------------------------------
+# A failing backup tells you itself; this catches the one that never ran at all (cron down, phone
+# off at 02:30 for days). No alert before the first success: there is nothing to compare with.
+if [ -n "${BACKUP_AGE_RECIPIENT:-}${RESTIC_REPOSITORY:-}" ]; then
+    last_backup="$(cat "$STATE_DIR/last-backup" 2>/dev/null || true)"
+    if [ -n "$last_backup" ]; then
+        backup_age_h=$((($(now) - last_backup) / 3600))
+        if [ "$backup_age_h" -ge "$BACKUP_MAX_AGE_HOURS" ]; then
+            alert_raise backup-stale "No successful backup for ${backup_age_h} hours (alert after ${BACKUP_MAX_AGE_HOURS}). Check ~/logs/backup.log, or run: hb-backup"
+        else
+            alert_clear backup-stale "Backups are up to date again."
+        fi
     fi
 fi
 
