@@ -12,8 +12,8 @@
 # What it installs:
 #   runit services  postgres, crond, bot        → $PREFIX/var/service/   (sshd's own service is just switched on)
 #   boot hook                                    → ~/.termux/boot/start-services
-#   commands        hb-watchdog hb-backup home-buddy-deploy → ~/bin/
-#   crontab         watchdog every 2 min, backup 02:30 daily
+#   commands        hb-watchdog hb-notify hb-digest hb-backup home-buddy-deploy → ~/bin/
+#   crontab         watchdog every 2 min, backup 02:30 daily, summary message 08:00 daily
 #   shell           SVDIR + ~/bin on PATH for ssh and login shells (~/.bashrc, ~/.profile)
 #   config          android.env (first run only)  → ~/.config/home-buddy/ (chmod 600)
 
@@ -89,6 +89,8 @@ install -m 755 "$SRC/boot/start-services" "$HOME_DIR/.termux/boot/start-services
 log "commands → ~/bin"
 mkdir -p "$HOME_DIR/bin" "$HOME_DIR/logs"
 install -m 755 "$SRC/watchdog.sh" "$HOME_DIR/bin/hb-watchdog"
+install -m 755 "$SRC/notify.sh" "$HOME_DIR/bin/hb-notify"
+install -m 755 "$SRC/digest.sh" "$HOME_DIR/bin/hb-digest"
 install -m 755 "$SRC/backup.sh" "$HOME_DIR/bin/hb-backup"
 install -m 755 "$SRC/deploy.sh" "$HOME_DIR/bin/home-buddy-deploy"
 
@@ -129,6 +131,7 @@ PATH=$PREFIX/bin:$HOME_DIR/bin
 TZ=Asia/Jakarta
 */2 * * * * $HOME_DIR/bin/hb-watchdog >> $HOME_DIR/logs/watchdog.log 2>&1
 30 2 * * * $HOME_DIR/bin/hb-backup >> $HOME_DIR/logs/backup.log 2>&1
+0 8 * * * $HOME_DIR/bin/hb-digest >> $HOME_DIR/logs/digest.log 2>&1
 # END home-buddy
 EOF
 } | crontab -
