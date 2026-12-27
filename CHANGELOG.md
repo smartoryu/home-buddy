@@ -22,6 +22,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **infra:** Do not report a boot-time bot restart as a crash
 - **infra:** Warn about extra boot scripts that fight the supervisor
 - **infra:** Make sshd wait for the Tailscale address after a reboot
+- **infra:** Match the health payload the bot really sends in hb-update-termux
 
 
 ### Chores
