@@ -23,6 +23,7 @@ Postgres, runit, cron and the scripts run **natively in Termux**. The checkout l
 | `watchdog.sh` | Termux | `~/bin/hb-watchdog` | Cron every 2 min: health check, restart after 3 failures, and a Telegram message for each real problem (bot down/restarted/crashed, hot battery, unplugged, low storage, reboot). |
 | `notify.sh` | Termux | `~/bin/hb-notify` | `hb-notify "text"`: message you via the bot (token + id from its `.env`) and/or ntfy. |
 | `digest.sh` | Termux | `~/bin/hb-digest` | Cron 08:00: daily summary. Not arriving = the phone is offline. `--print` to preview. |
+| `set-ai-key.sh` | Termux | `~/bin/hb-set-ai-key` | Add/replace/remove an AI provider key in the bot's `.env`: checks it with the provider first (a rejected key is never saved), writes atomically (mode 600), restarts the bot and confirms AI is on. No argument = list. |
 | `backup.sh` | Termux | `~/bin/hb-backup` | Wraps `infra/backup.sh` (pg_dump → restic) with config; messages you if it fails. |
 | `deploy.sh` | Termux | `~/bin/home-buddy-deploy` | backup → checkout → `uv sync` → migrate → restart → health → rollback on failure. |
 | `android.env.example` | — | `~/.config/home-buddy/android.env` | Config for the three commands above (not the bot's `.env`). |
@@ -43,6 +44,8 @@ ssh hb-phone 'bash -lc "home-buddy-deploy v0.4.0"'            # ship a tag
 ssh hb-phone 'tail -f ~/logs/bot/current'                     # live bot log (no login shell needed)
 ssh hb-phone 'tail ~/logs/watchdog.log'                       # only has lines when something was wrong
 ssh hb-phone 'bash -lc "hb-notify test; hb-digest --print"'     # try the alerts / preview the summary
+ssh -t hb-phone 'bash -lc "hb-set-ai-key deepseek"'           # add/replace an AI key (prompts, hidden)
+pbpaste | ssh hb-phone 'bash -lc "hb-set-ai-key deepseek"'  # ...or straight from the Mac clipboard
 ssh hb-phone 'touch ~/.cache/home-buddy/maintenance'          # silence alerts while you work
 ssh hb-phone 'rm ~/.cache/home-buddy/maintenance'             # ...and turn them back on
 ```

@@ -191,14 +191,15 @@ the smarter understanding. You can add a key later.
 If you want it: create an account at one of these, add a few dollars of credit (a household uses
 very little — typically cents a month), and create an API key.
 
-| Service | Key variable name (you will need this in Part 10) |
+| Service | Name to use when you add the key (Part 11.3) |
 | --- | --- |
-| DeepSeek | `DEEPSEEK_API_KEY` |
-| Google Gemini | `GEMINI_API_KEY` |
-| OpenAI | `OPENAI_API_KEY` |
-| OpenRouter | `OPENROUTER_API_KEY` |
+| DeepSeek | `deepseek` |
+| Google Gemini | `gemini` |
+| OpenAI | `openai` |
+| OpenRouter | `openrouter` |
 
-Copy the key somewhere private, like the token.
+Copy the key somewhere private, like the token. You will add it in Part 11.3, once the helper
+command that does it for you is installed.
 
 ---
 
@@ -604,13 +605,8 @@ echo "settings file written"
 `TELEGRAM_ADMIN_IDS` means *only you* may create a new household in the bot (family members join
 by invitation). Change `IDR`/`Asia/Jakarta` if you live elsewhere.
 
-**Using an AI key (from Part 2)?** Add it to the file:
-```bash
-nano "$PREFIX/var/lib/proot-distro/containers/debian/rootfs/opt/home-buddy/.env"
-```
-Add a line at the bottom, such as `DEEPSEEK_API_KEY=your-key-here` (use the variable name from the
-table in Part 2). Save with <kbd>Ctrl</kbd>+<kbd>O</kbd>, Enter, and exit with <kbd>Ctrl</kbd>+<kbd>X</kbd>.
-*(`nano` is a simple text editor that runs in the terminal.)*
+**Have an AI key from Part 2?** Do not add it here. Part 11.3 adds it with a helper command that
+checks the key first and restarts the bot for you.
 
 ### 10.1 Create the tables in the database
 
@@ -704,6 +700,29 @@ Host hb-phone
     User <YOUR_TERMUX_USERNAME>
 ```
 After that, `ssh hb-phone` is all you type.
+
+### 11.3 Add your AI key (optional)
+
+🔗 *Skip this if you did not get a key in Part 2.* Use the name from the Part 2 table, for example:
+```bash
+hb-set-ai-key deepseek
+```
+It asks you to paste the key (you will not see it as you paste — that is on purpose), then:
+1. **checks the key with the AI service** — a wrong or expired key is refused and nothing is saved;
+2. saves it in the bot's private settings file (`.env`);
+3. restarts the bot and tells you whether AI is now on.
+
+**What you should see:** `Key accepted by deepseek.`, `Saved DEEPSEEK_API_KEY.`, `Restarting the
+bot…`, `Bot is healthy and AI is on.`
+
+Other uses, any time later:
+```bash
+hb-set-ai-key                      # which services have a key (shows only the last 4 characters)
+hb-set-ai-key deepseek             # replace the key, e.g. after you renewed it
+hb-set-ai-key deepseek --remove    # take it out; the bot goes back to manual entry
+```
+You can add keys for **several** services: the bot uses the first one in its preferred order and
+falls back to the others if that one fails.
 
 ---
 
@@ -857,6 +876,7 @@ a free tier (10 GB, far more than you need).
 | Back up right now | `hb-backup` |
 | Update to the newest version | `home-buddy-deploy origin/main` *(backs up first, updates, and rolls the program back if the new version does not start)* |
 | See watchdog warnings | `cat ~/logs/watchdog.log` *(empty = no problems)* |
+| Add or change the AI key | `hb-set-ai-key deepseek` *(Part 11.3)* |
 | Silence alerts while I work | `touch ~/.cache/home-buddy/maintenance` *(delete the file to turn them back on)* |
 | Send myself a test alert / the summary | `hb-notify "test"` / `hb-digest` |
 
@@ -898,8 +918,9 @@ devices. Use the phone's Tailscale address (it starts with `100.`) instead of th
 | Everything worked yesterday, now the bot is dead after a restart | Unlock the phone. If it still is not back, `ssh hb-phone`, run `sv status …`, and read `tail ~/logs/bot/current`. |
 | Bot stops after some hours with the screen off | Android is freezing it. Redo Part 3.3 and Part 6; check Termux's battery setting is *Unrestricted*. |
 | Phone is hot | Move it somewhere cooler; remove the case; you get an alert above 45 °C. If it stays hot, stop using it as a server. |
+| `hb-set-ai-key` says the key was rejected (HTTP 401/403) | The key is wrong, expired, or the account has no credit. Copy it again from the service's dashboard. Nothing was changed. |
 | "Aku belum kenal kamu" | You are not a member yet: send `/start` (new household) or `/join <code>`. |
-| "Aku belum punya akses ke model AI" | No AI key set (Part 2/10). Manual text entry still works. |
+| "Aku belum punya akses ke model AI" | No AI key set: `hb-set-ai-key <service>` (Part 11.3). Manual text entry still works. |
 
 When asking for help, **never paste your token, API keys, or the contents of `.env`**.
 

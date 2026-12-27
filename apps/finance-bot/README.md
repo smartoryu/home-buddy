@@ -84,7 +84,7 @@ Everything is read from environment variables or a `.env` file ([`config.py`](sr
 | `TELEGRAM_ADMIN_IDS` | empty | comma-separated Telegram ids allowed to create a household; empty = anyone may `/start` (they still need an invite to join one) |
 | `DATABASE_URL` | local dev DB | `postgresql+psycopg://user:pass@host:port/db` |
 | `AI_PROVIDERS_FILE` | `packages/hb-ai/providers.toml` | provider registry |
-| `DEEPSEEK_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY` | empty | one per provider you enable; a provider without a key is skipped |
+| `DEEPSEEK_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY` | empty | one per provider you enable; a provider without a key is skipped  On the Android host, set them with `hb-set-ai-key <provider>`. |
 | `AI_BASE_URL_OVERRIDES`, `AI_MODEL_OVERRIDES` | empty | JSON, e.g. point a provider at a local server |
 | `DEFAULT_TIMEZONE` / `DEFAULT_CURRENCY` | `Asia/Jakarta` / `IDR` | household defaults |
 | `HEALTH_PORT` | `8080` | the health endpoint (loopback only) |
