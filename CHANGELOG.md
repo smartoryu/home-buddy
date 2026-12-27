@@ -21,6 +21,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **infra:** Keep PostgreSQL notices out of the restore drill's output
 - **infra:** Do not report a boot-time bot restart as a crash
 - **infra:** Warn about extra boot scripts that fight the supervisor
+- **infra:** Make sshd wait for the Tailscale address after a reboot
 
 
 ### Chores
