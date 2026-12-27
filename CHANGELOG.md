@@ -16,6 +16,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **infra:** Stop the bot properly, because proot swallows SIGTERM
 - **infra:** Detect a bot restart by its start time, not by its uptime
 - **infra:** Stay quiet on the watchdog's first run
+- **test:** Do not let the settings defaults test inherit DATABASE_URL
 
 
 ### Chores
