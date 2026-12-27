@@ -543,3 +543,23 @@ def test_the_digest_reports_the_age_of_the_last_backup(phone: MockPhone) -> None
     _backup_seen(phone, 60)
     text = phone.run("digest.sh", "--print").stdout
     assert "⚠️ Backups (Telegram)" in text and "OVERDUE" in text
+
+
+def test_the_digest_trims_logs_that_grew_too_big_and_keeps_the_newest_part(
+    phone: MockPhone,
+) -> None:
+    _stub_database(phone)
+    logs = phone.root / "home" / "logs"
+    logs.mkdir(parents=True)
+    (logs / "watchdog.log").write_text("old line\n" * 40000)  # ~360 KB
+    (logs / "backup.log").write_text("small\n")
+    phone.write_env(LOG_MAX_KB="100")
+
+    result = phone.run("digest.sh", "--print")
+
+    assert result.returncode == 0, result.stderr
+    trimmed = (logs / "watchdog.log").read_text()
+    assert len(trimmed.encode()) <= 50 * 1024 + 64
+    assert trimmed.endswith("old line\n") and "old line" in trimmed
+    assert (logs / "backup.log").read_text() == "small\n"  # below the limit: untouched
+    assert not (logs / "watchdog.log.tmp").exists()

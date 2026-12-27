@@ -7,6 +7,10 @@
 #
 #   hb-digest            send it
 #   hb-digest --print    show it here instead of sending (for testing)
+#
+# It also trims the cron logs (watchdog.log, digest.log, backup.log) once they pass LOG_MAX_KB
+# (default 1024): the newest half is kept. The watchdog writes every 2 minutes, so without this
+# they would grow without limit on a phone that runs for years.
 
 set -u
 
@@ -25,6 +29,8 @@ if [ -f "$ENV_FILE" ]; then
     set +a
 fi
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8080/healthz}"
+LOG_DIR="${HB_LOG_DIR:-$HOME_DIR/logs}"
+LOG_MAX_KB="${LOG_MAX_KB:-1024}"
 
 fmt_dur() { # fmt_dur <seconds>
     d=$(($1 / 86400))
@@ -143,6 +149,17 @@ if [ -f "$STATE_DIR/events.log" ] && [ "$(wc -l < "$STATE_DIR/events.log")" -gt 
     tail -n 500 "$STATE_DIR/events.log" > "$STATE_DIR/events.log.tmp" \
         && mv "$STATE_DIR/events.log.tmp" "$STATE_DIR/events.log"
 fi
+
+# Trim the logs the crontab writes. The file is reopened by the next cron line, so replacing it
+# with its own newest half loses nothing that matters.
+for name in watchdog.log digest.log backup.log; do
+    f="$LOG_DIR/$name"
+    [ -f "$f" ] || continue
+    size_kb=$(($(wc -c < "$f") / 1024))
+    if [ "$size_kb" -ge "$LOG_MAX_KB" ]; then
+        tail -c $((LOG_MAX_KB * 1024 / 2)) "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+    fi
+done
 
 message="🏠 Home Buddy, daily summary $(date '+%a %d %b %H:%M')
 $lines
