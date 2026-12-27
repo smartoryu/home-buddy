@@ -8,13 +8,63 @@ All notable changes to Home Buddy. Generated from conventional commits by
 ### Bug fixes
 - **test:** Never point the test fixtures at the dev database
 - **finance-bot:** Survive a Telegram network blip at startup
+- **scripts:** Query alembic's real version column in healthcheck --db
+- **infra:** Find the proot-distro rootfs on current releases
+- **infra:** Keep the bot service down while the Telegram token is empty
+- **infra:** Never let the watchdog start a bot that was stopped on purpose
+- **infra:** Pick the attached Android device instead of hardcoding a serial
+
+
+### Chores
+- **repo:** Initialise the home-buddy monorepo
+- **toolchain:** Wire moon, pnpm and the uv workspace
+- **db:** Add the postgres 17 compose stack
+- **docker:** Default the bot image to the smartoryu registry namespace
+- Ignore per-phone config, dumps and bundles
+
+
+### Documentation
+- Setup guide and vps runbook
+- **journal:** Correct the test counts
+- **infra:** Add runbook for the Android host
+- Add plan for hosting finance-bot on an Android phone
+- **plan:** Correct claims that did not survive contact with the phone
+- **infra:** Note that non-interactive ssh needs SVDIR and ~/bin on PATH
+- **infra:** One-shot ssh commands need a login shell on Termux
+- **finance-bot:** Add README for the app
+- Refresh the root README for a public repo
+- Add a beginner's guide to running the bot on an Android phone
 
 
 ### Features
+- **hb-core:** Money, time and the extraction contract
+- **hb-db:** Schema, migration, repositories and seeds
+- **hb-ai:** Capability router over any OpenAI-compatible provider
+- **finance-bot:** Bootstrap the bot and household onboarding
+- **finance-bot:** Read receipt photos into drafts
+- **finance-bot:** Turn a sentence into a draft
+- **finance-bot:** Let any member correct anything, with attribution
+- **finance-bot:** Monthly report, chart and CSV export
+- **finance-bot:** Budgets, accounts, categories and quick stats
+- **finance-bot:** Send the monthly report exactly once
 - **finance-bot:** Save a date-led message as one transaction per line
+- **hb-core:** Recognise the merchants people actually type
+- **infra:** Add adb script to keep Termux alive on Android
+- **infra:** Add runit services for running the bot on Android
+- **infra:** Add watchdog and backup for the Android host
+- **infra:** Add deploy script for the Android host
+- **infra:** Add bootstrap that installs the Termux side from the checkout
+- **infra:** Make ssh sessions usable and keep sshd across reboots
+
+
+### Infrastructure
+- Add lint, type, test, image and secret workflows
+- Package the bot for a 1 GB box
+- **infra:** Provision the vps and deploy on a tag
 
 
 ### Testing
+- End-to-end smoke test against a throwaway database
 - **finance-bot:** Prove the text handler wires the batch path
 
 
