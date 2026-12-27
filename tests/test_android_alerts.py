@@ -379,6 +379,7 @@ def test_a_phone_reboot_is_reported_once(phone: MockPhone) -> None:
     phone.watchdog()
 
     assert len(phone.messages) == 1 and "phone restarted" in phone.texts()[0]
+    assert not any("restarted on its own" in t for t in phone.texts())
 
 
 def test_a_message_that_could_not_be_delivered_is_retried_not_lost(phone: MockPhone) -> None:

@@ -134,6 +134,9 @@ if [ -n "$boot_id" ]; then
         log "phone rebooted"
         if notify "📱 The phone restarted, and Termux and the services are back up."; then
             echo "$boot_id" > "$STATE_DIR/boot-id"
+            # The bot restarted too, because the phone did. Forget its baseline so the check
+            # below does not report the same event a second time as a crash.
+            rm -f "$STATE_DIR/bot-start" "$STATE_DIR/expect-restart"
             event reboot
         fi
     fi
