@@ -10,19 +10,18 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from enum import StrEnum
 from zoneinfo import ZoneInfo
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from finance_bot.config import Settings
+from finance_bot.jobs.common import Delivery, households, owner_of
 from finance_bot.services import reporting
 from hb_core import MonthPeriod, to_local, utcnow
-from hb_db.models import Household, User
+from hb_db.models import Household
 from hb_db.repositories import drafts as drafts_repo
 
 logger = logging.getLogger(__name__)
@@ -31,32 +30,8 @@ REPORT_HOUR = 9
 CATCH_UP_DAYS = 3
 
 
-class Delivery(StrEnum):
-    SENT = "sent"
-    SKIPPED = "skipped"  # another run already claimed this household/period
-    FAILED = "failed"  # claim released, retry next time
-
-
 def previous_period(now: datetime, tz_name: str) -> MonthPeriod:
     return MonthPeriod.from_date(to_local(now, tz_name).date()).previous()
-
-
-async def households(session: AsyncSession) -> list[Household]:
-    result = await session.execute(select(Household).order_by(Household.created_at))
-    rows: list[Household] = list(result.scalars())
-    return rows
-
-
-async def owner_of(session: AsyncSession, household: Household) -> User | None:
-    # SQLModel annotates columns with their value types, so mypy reads these as plain bools.
-    result = await session.execute(
-        select(User).where(
-            User.household_id == household.id,
-            User.role == "owner",
-        )
-    )
-    found: User | None = result.scalars().first()
-    return found
 
 
 async def send_report(
@@ -174,6 +149,21 @@ def build_scheduler(
         args=[bot, session_factory, settings],
         kwargs={"now": None},
         id="monthly-report",
+        replace_existing=True,
+        coalesce=True,
+        max_instances=1,
+        misfire_grace_time=3600,
+    )
+    from finance_bot.jobs.bills import REMINDER_HOUR, run_bill_reminders
+
+    scheduler.add_job(
+        run_bill_reminders,
+        trigger="cron",
+        hour=REMINDER_HOUR,
+        minute=0,
+        args=[bot, session_factory, settings],
+        kwargs={"now": None},
+        id="bill-reminders",
         replace_existing=True,
         coalesce=True,
         max_instances=1,

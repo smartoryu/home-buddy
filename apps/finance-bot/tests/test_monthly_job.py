@@ -206,18 +206,16 @@ async def test_household_without_an_owner_is_skipped(
     _ = household
 
 
-def test_scheduler_is_a_single_monthly_job() -> None:
+def test_scheduler_registers_the_monthly_report_at_0900_on_the_first() -> None:
     from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
     scheduler = monthly.build_scheduler(FakeBot(), None, settings())  # type: ignore[arg-type]
 
     assert isinstance(scheduler, AsyncIOScheduler)
-    jobs = scheduler.get_jobs()
-    assert len(jobs) == 1
-    job = jobs[0]
-    assert job.id == "monthly-report"
-    assert str(job.trigger) == "cron[day='1', hour='9', minute='0']"
     assert "Jakarta" in str(scheduler.timezone)
+    job = scheduler.get_job("monthly-report")
+    assert job is not None
+    assert str(job.trigger) == "cron[day='1', hour='9', minute='0']"
 
 
 async def test_the_report_goes_to_the_linked_group_instead_of_the_owner(
@@ -259,3 +257,183 @@ async def test_an_explicit_chat_id_still_wins_for_a_one_off_report(
         )
         await session.commit()
     assert result.value == "sent"
+
+
+# --------------------------------------------------------------------------- bill reminders
+
+
+async def _make_bill(
+    job_env: async_sessionmaker[AsyncSession],
+    household: Any,
+    *,
+    name: str = "Listrik",
+    amount: int = 450_000,
+    day: int = 20,
+) -> Any:
+    from hb_db.repositories import bills as bills_repo
+    from hb_db.repositories.categories import resolve
+
+    async with job_env() as session:
+        stored = await session.get(type(household), household.id)
+        assert stored is not None
+        category = await resolve(session, stored.id, "tagihan")
+        bill = await bills_repo.create_bill(
+            session,
+            household_id=stored.id,
+            name=name,
+            amount_minor=amount,
+            category_id=category.id,
+            day_of_month=day,
+        )
+        await session.commit()
+        return bill
+
+
+async def _link_group(
+    job_env: async_sessionmaker[AsyncSession], household: Any, chat_id: int
+) -> None:
+    from hb_db.repositories import households as households_repo
+
+    async with job_env() as session:
+        stored = await session.get(type(household), household.id)
+        assert stored is not None
+        await households_repo.link_group(session, stored, chat_id)
+        await session.commit()
+
+
+def test_the_scheduler_registers_the_daily_bill_job() -> None:
+    from finance_bot.jobs.monthly import build_scheduler
+
+    scheduler = build_scheduler(FakeBot(), None, settings())  # type: ignore[arg-type]
+    job_ids = {job.id for job in scheduler.get_jobs()}
+    assert "bill-reminders" in job_ids and "monthly-report" in job_ids
+    bill_job = scheduler.get_job("bill-reminders")
+    assert bill_job is not None
+    assert str(bill_job.trigger) == "cron[hour='8', minute='0']"
+
+
+async def test_a_bill_due_tomorrow_gets_one_reminder_in_the_group(
+    job_env: async_sessionmaker[AsyncSession],
+) -> None:
+    from finance_bot.jobs import bills as bill_jobs
+
+    household, _owner = await seed_household(job_env)
+    await _link_group(job_env, household, -100777)
+    await _make_bill(job_env, household, day=20)
+    bot = FakeBot()
+    the_day_before = datetime(2026, 12, 19, 8, 0, tzinfo=JAKARTA)
+
+    assert await bill_jobs.run_bill_reminders(bot, job_env, settings(), now=the_day_before) == 1
+    assert len(bot.messages) == 1
+    chat_id, text = bot.messages[0]
+    assert chat_id == -100777
+    assert "Listrik" in text and "450.000" in text and "besok" in text and "20 Des 2026" in text
+
+    # A restart or a second run the same day sends nothing again.
+    assert await bill_jobs.run_bill_reminders(bot, job_env, settings(), now=the_day_before) == 0
+    assert len(bot.messages) == 1
+
+
+async def test_the_due_date_itself_has_its_own_reminder(
+    job_env: async_sessionmaker[AsyncSession],
+) -> None:
+    from finance_bot.jobs import bills as bill_jobs
+
+    household, _owner = await seed_household(job_env)
+    await _make_bill(job_env, household, name="Internet", amount=300_000, day=20)
+    bot = FakeBot()
+    due_day = datetime(2026, 12, 20, 8, 0, tzinfo=JAKARTA)
+
+    assert await bill_jobs.run_bill_reminders(bot, job_env, settings(), now=due_day) == 1
+    assert len(bot.messages) == 1 and "hari ini" in bot.messages[0][1]
+
+
+async def test_a_bill_that_is_not_due_sends_nothing(
+    job_env: async_sessionmaker[AsyncSession],
+) -> None:
+    from finance_bot.jobs import bills as bill_jobs
+
+    household, _owner = await seed_household(job_env)
+    await _make_bill(job_env, household, day=20)
+    bot = FakeBot()
+    assert (
+        await bill_jobs.run_bill_reminders(
+            bot, job_env, settings(), now=datetime(2026, 12, 10, 8, 0, tzinfo=JAKARTA)
+        )
+        == 0
+    )
+    assert bot.messages == []
+
+
+async def test_a_paid_bill_is_not_reminded(
+    job_env: async_sessionmaker[AsyncSession],
+) -> None:
+    from datetime import date
+
+    from finance_bot.jobs import bills as bill_jobs
+    from finance_bot.services import bills as bill_service
+    from hb_db.repositories import bills as bills_repo
+
+    household, owner = await seed_household(job_env)
+    bill = await _make_bill(job_env, household, day=20)
+    async with job_env() as session:
+        stored_household = await session.get(type(household), household.id)
+        stored_owner = await session.get(type(owner), owner.id)
+        stored_bill = await bills_repo.get_bill(session, bill.id)
+        assert stored_household and stored_owner and stored_bill
+        await bill_service.record_payment(
+            session,
+            bill=stored_bill,
+            user=stored_owner,
+            household=stored_household,
+            due=date(2026, 12, 20),
+        )
+        await session.commit()
+
+    bot = FakeBot()
+    sent = await bill_jobs.run_bill_reminders(
+        bot, job_env, settings(), now=datetime(2026, 12, 19, 8, 0, tzinfo=JAKARTA)
+    )
+    assert sent == 0 and bot.messages == []
+
+
+async def test_an_unlinked_household_gets_the_reminder_privately(
+    job_env: async_sessionmaker[AsyncSession],
+) -> None:
+    from finance_bot.jobs import bills as bill_jobs
+
+    household, owner = await seed_household(job_env)
+    await _make_bill(job_env, household, day=20)
+    bot = FakeBot()
+    sent = await bill_jobs.run_bill_reminders(
+        bot, job_env, settings(), now=datetime(2026, 12, 19, 8, 0, tzinfo=JAKARTA)
+    )
+    assert sent == 1 and bot.messages[0][0] == owner.telegram_id
+
+
+async def test_day_31_is_clamped_in_february(
+    job_env: async_sessionmaker[AsyncSession],
+) -> None:
+    from finance_bot.jobs import bills as bill_jobs
+
+    household, _owner = await seed_household(job_env)
+    await _make_bill(job_env, household, name="Sewa", amount=1_000_000, day=31)
+    bot = FakeBot()
+    sent = await bill_jobs.run_bill_reminders(
+        bot, job_env, settings(), now=datetime(2027, 2, 27, 8, 0, tzinfo=JAKARTA)
+    )
+    assert sent == 1 and "besok" in bot.messages[0][1] and "28 Feb 2027" in bot.messages[0][1]
+
+
+async def test_a_bill_due_on_the_first_is_reminded_on_the_last_day_of_the_month_before(
+    job_env: async_sessionmaker[AsyncSession],
+) -> None:
+    from finance_bot.jobs import bills as bill_jobs
+
+    household, _owner = await seed_household(job_env)
+    await _make_bill(job_env, household, name="Langganan", amount=99_000, day=1)
+    bot = FakeBot()
+    sent = await bill_jobs.run_bill_reminders(
+        bot, job_env, settings(), now=datetime(2026, 12, 31, 8, 0, tzinfo=JAKARTA)
+    )
+    assert sent == 1 and "besok" in bot.messages[0][1] and "1 Jan 2027" in bot.messages[0][1]

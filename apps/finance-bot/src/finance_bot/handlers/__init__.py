@@ -8,7 +8,15 @@ from __future__ import annotations
 
 from aiogram import Router
 
-from finance_bot.handlers import corrections, editing, finance, household, reports, transactions
+from finance_bot.handlers import (
+    bills,
+    corrections,
+    editing,
+    finance,
+    household,
+    reports,
+    transactions,
+)
 
 
 def build_routers() -> list[Router]:
@@ -16,6 +24,7 @@ def build_routers() -> list[Router]:
     return [
         household.router,
         corrections.router,
+        bills.router,
         editing.router,
         reports.router,
         finance.router,
