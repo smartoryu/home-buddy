@@ -261,6 +261,8 @@ async def save_draft(
             sha256=payload.sha256,
         )
 
+    # Remember which transaction this draft became: a reply to the saved message finds it.
+    draft.transaction_id = transaction.id
     await drafts_repo.close_draft(session, draft, DraftStatus.SAVED)
     return await transactions_repo.to_view(session, transaction)
 

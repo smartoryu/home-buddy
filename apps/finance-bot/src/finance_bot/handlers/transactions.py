@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import io
 import logging
-from typing import Any
 from uuid import UUID
 
 from aiogram import Bot, F, Router
@@ -23,7 +22,7 @@ from finance_bot.keyboards.draft import (
     draft_keyboard,
     parse_draft_id,
 )
-from finance_bot.middlewares import GROUP_CHAT_TYPES
+from finance_bot.replies import is_group, reply_kwargs
 from finance_bot.services import ledger
 from finance_bot.services import text as text_service
 from hb_ai.router import AIError, Extraction, Runner
@@ -53,17 +52,6 @@ GROUP_NEED_AMOUNT_HINT = (
 )
 
 
-def _is_group(message: Message) -> bool:
-    return getattr(message.chat, "type", "private") in GROUP_CHAT_TYPES
-
-
-def _reply_kwargs(message: Message) -> dict[str, Any]:
-    """In a group every answer threads onto the message that caused it; private chat as before."""
-    if not _is_group(message):
-        return {}
-    return {"reply_to_message_id": message.message_id, "allow_sending_without_reply": True}
-
-
 @router.message(F.photo)
 async def receipt_photo(
     message: Message,
@@ -74,11 +62,11 @@ async def receipt_photo(
     ai_router: Runner | None,
     bot: Bot,
 ) -> None:
-    reply = _reply_kwargs(message)
+    reply = reply_kwargs(message)
     if user is None or household is None:
         await message.answer("Ketik /start dulu ya, biar aku tahu kamu siapa. 🙂", **reply)
         return
-    if _is_group(message) and text_service.strip_group_trigger(message.caption or "") is None:
+    if is_group(message) and text_service.strip_group_trigger(message.caption or "") is None:
         # Family photos are not receipts: in a group a photo is read only with a "catat" caption.
         return
     if ai_router is None:
@@ -178,13 +166,13 @@ async def chat_expense(
     Commands are excluded, and the household router runs first, so the "nama rumah" answer is
     already consumed by its FSM handler before this one is reached.
     """
-    reply = _reply_kwargs(message)
+    reply = reply_kwargs(message)
     if user is None or household is None:
         await message.answer("Ketik /start dulu ya, biar aku tahu kamu siapa. 🙂", **reply)
         return
 
     raw = (message.text or "").strip()
-    if _is_group(message):
+    if is_group(message):
         # In a group: "catat" AND an amount. No trigger and we stay quiet (chit-chat); the
         # trigger without an amount gets one short hint, because the person addressed the bot.
         body = text_service.strip_group_trigger(raw)
