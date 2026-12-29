@@ -112,6 +112,13 @@ async def link_group(session: AsyncSession, household: Household, chat_id: int) 
     return household
 
 
+async def set_daily_nudge(session: AsyncSession, household: Household, enabled: bool) -> Household:
+    household.daily_nudge = enabled
+    session.add(household)
+    await session.flush()
+    return household
+
+
 async def unlink_group(session: AsyncSession, household: Household) -> Household:
     household.group_chat_id = None
     session.add(household)

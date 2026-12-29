@@ -148,3 +148,11 @@ async def test_unlink_clears_the_group(session: AsyncSession, household: Househo
 
 async def test_daily_nudge_defaults_on(session: AsyncSession, household: Household) -> None:
     assert household.daily_nudge is True
+
+
+async def test_daily_nudge_can_be_switched(session: AsyncSession, household: Household) -> None:
+    assert household.daily_nudge is True
+    await repo.set_daily_nudge(session, household, False)
+    assert household.daily_nudge is False
+    await repo.set_daily_nudge(session, household, True)
+    assert household.daily_nudge is True

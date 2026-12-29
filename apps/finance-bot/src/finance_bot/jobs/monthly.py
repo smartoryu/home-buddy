@@ -155,6 +155,7 @@ def build_scheduler(
         misfire_grace_time=3600,
     )
     from finance_bot.jobs.bills import REMINDER_HOUR, run_bill_reminders
+    from finance_bot.jobs.nudge import NUDGE_HOUR, run_nudges
     from finance_bot.jobs.weekly import WEEKLY_HOUR, WEEKLY_WEEKDAY, run_weekly
 
     scheduler.add_job(
@@ -179,6 +180,19 @@ def build_scheduler(
         args=[bot, session_factory, settings],
         kwargs={"now": None},
         id="weekly-summary",
+        replace_existing=True,
+        coalesce=True,
+        max_instances=1,
+        misfire_grace_time=3600,
+    )
+    scheduler.add_job(
+        run_nudges,
+        trigger="cron",
+        hour=NUDGE_HOUR,
+        minute=0,
+        args=[bot, session_factory, settings],
+        kwargs={"now": None},
+        id="daily-nudge",
         replace_existing=True,
         coalesce=True,
         max_instances=1,

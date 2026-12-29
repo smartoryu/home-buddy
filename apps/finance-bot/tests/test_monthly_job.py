@@ -487,3 +487,97 @@ def test_the_scheduler_registers_the_weekly_summary() -> None:
     job = scheduler.get_job("weekly-summary")
     assert job is not None
     assert str(job.trigger) == "cron[day_of_week='0', hour='8', minute='0']"
+
+
+# --------------------------------------------------------------------------- daily nudge
+
+
+EVENING = datetime(2026, 12, 29, 20, 0, tzinfo=JAKARTA)
+
+
+def test_the_scheduler_registers_the_daily_nudge() -> None:
+    scheduler = monthly.build_scheduler(FakeBot(), None, settings())  # type: ignore[arg-type]
+    job = scheduler.get_job("daily-nudge")
+    assert job is not None and str(job.trigger) == "cron[hour='20', minute='0']"
+
+
+async def test_a_day_without_entries_gets_one_nudge_in_the_group(
+    job_env: async_sessionmaker[AsyncSession],
+) -> None:
+    from finance_bot.jobs import nudge
+
+    household, _owner = await seed_household(job_env)
+    await _link_group(job_env, household, -1006666)
+    bot = FakeBot()
+
+    assert await nudge.run_nudges(bot, job_env, settings(), now=EVENING) == 1
+    assert len(bot.messages) == 1
+    chat_id, text = bot.messages[0]
+    assert chat_id == -1006666
+    assert "Belum ada catatan" in text and "catat makan siang 45rb" in text
+
+    assert await nudge.run_nudges(bot, job_env, settings(), now=EVENING) == 0
+    assert len(bot.messages) == 1
+
+
+async def test_a_day_with_an_entry_gets_no_nudge(
+    job_env: async_sessionmaker[AsyncSession],
+) -> None:
+    from finance_bot.jobs import nudge
+    from hb_core import utcnow
+    from hb_db.repositories import transactions as tx_repo
+    from hb_db.repositories.categories import resolve
+
+    household, owner = await seed_household(job_env)
+    async with job_env() as session:
+        from hb_db.models import Account
+
+        stored_owner = await session.get(type(owner), owner.id)
+        assert stored_owner is not None
+        account = (
+            await session.get(Account, stored_owner.default_account_id)
+            if stored_owner.default_account_id
+            else None
+        )
+        assert account is not None
+        category = await resolve(session, household.id, "makan")
+        await tx_repo.create_transaction(
+            session,
+            household_id=household.id,
+            created_by=owner.id,
+            account_id=account.id,
+            category_id=category.id,
+            amount_minor=15_000,
+            currency="IDR",
+            occurred_at=utcnow(),
+            merchant="Kopi",
+        )
+        await session.commit()
+
+    bot = FakeBot()
+    assert await nudge.run_nudges(bot, job_env, settings(), now=EVENING) == 0
+    assert bot.messages == []
+
+
+async def test_the_nudge_switch_off_silences_it_and_unlinked_goes_privately(
+    job_env: async_sessionmaker[AsyncSession],
+) -> None:
+    from finance_bot.jobs import nudge
+    from hb_db.repositories import households as households_repo
+
+    household, owner = await seed_household(job_env)
+    bot = FakeBot()
+
+    assert await nudge.run_nudges(bot, job_env, settings(), now=EVENING) == 1
+    assert bot.messages[0][0] == owner.telegram_id
+    assert "<code>catat" not in bot.messages[0][1]  # no trigger word needed privately
+
+    async with job_env() as session:
+        stored = await session.get(type(household), household.id)
+        assert stored is not None
+        await households_repo.set_daily_nudge(session, stored, False)
+        await session.commit()
+
+    later = datetime(2026, 12, 30, 20, 0, tzinfo=JAKARTA)
+    assert await nudge.run_nudges(bot, job_env, settings(), now=later) == 0
+    assert len(bot.messages) == 1

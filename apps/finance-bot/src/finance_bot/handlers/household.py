@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from finance_bot.config import Settings
 from finance_bot.keyboards import commands_help, confirm_leave, main_menu
 from finance_bot.middlewares import AttemptLimiter
+from finance_bot.replies import reply_kwargs
 from finance_bot.services.household import (
     HouseholdError,
     create_household_for,
@@ -379,6 +380,45 @@ async def unlink_group(
     await message.answer(
         f"Grup ini sudah dilepas dari <b>{name}</b>.\n"
         "Laporan dan pengingat kembali dikirim ke chat pribadi pemilik."
+    )
+
+
+@router.message(Command("pengingat"))
+async def nudge_switch(
+    message: Message,
+    command: CommandObject,
+    session: AsyncSession,
+    household: Household | None,
+) -> None:
+    """ "Belum ada catatan hari ini" reminder: /pengingat, /pengingat nyala|mati."""
+    reply = reply_kwargs(message)
+    if household is None:
+        await message.answer("Ketik /start dulu ya.", **reply)
+        return
+    args = (command.args or "").strip().lower()
+    if not args:
+        status = "nyala ✅" if household.daily_nudge else "mati ⛔"
+        await message.answer(
+            f"🔔 Pengingat harian (20:00): {status}\n\n"
+            "Kalau belum ada catatan sama sekali hari itu, aku akan mengingatkan sekali.\n"
+            "Ubah: <code>/pengingat nyala</code> atau <code>/pengingat mati</code>",
+            **reply,
+        )
+        return
+    if args in {"nyala", "hidup", "on", "ya"}:
+        await households_repo.set_daily_nudge(session, household, True)
+        await message.answer(
+            "🔔 Pengingat harian <b>dinyalakan</b>. Kalau belum ada catatan hari itu, aku "
+            "mengingatkan pukul 20:00.",
+            **reply,
+        )
+        return
+    if args in {"mati", "off", "tidak"}:
+        await households_repo.set_daily_nudge(session, household, False)
+        await message.answer("🔕 Pengingat harian <b>dimatikan</b>.", **reply)
+        return
+    await message.answer(
+        "Format: <code>/pengingat nyala</code> atau <code>/pengingat mati</code>", **reply
     )
 
 
