@@ -91,7 +91,7 @@ async def draft_pick_field(
     )
 
 
-@router.message(DraftEdit.waiting, F.text)
+@router.message(DraftEdit.waiting, F.text, ~F.text.startswith("/"))
 async def draft_apply_field(
     message: Message,
     state: FSMContext,
@@ -258,7 +258,7 @@ async def transaction_pick_field(
     )
 
 
-@router.message(TransactionEdit.waiting, F.text)
+@router.message(TransactionEdit.waiting, F.text, ~F.text.startswith("/"))
 async def transaction_apply_field(
     message: Message,
     state: FSMContext,

@@ -247,9 +247,9 @@ later, while shopping or after.
 - [x] 9b. Shopping list: sessions, add/remove, prices later, Selesai → one transaction with items, carry-over, with tests
 - [x] 10. Year-in-review job + `/tahunan`, with tests
 - [x] 11. Command menus (private and group scopes); docs and README
-- [ ] 12. Commits in batches (one per step), CI green, push, release **v0.3.0**
-- [ ] 13. Deploy to the phone: `home-buddy-deploy origin/main` (backup → migrate → restart → health)
-- [ ] 14. **You:** BotFather `/setprivacy` → Disable, then remove and re-add the bot in the group, then `/hubungkan`
+- [x] 12. Commits in batches (one per step), CI green, push, release **v0.3.0**
+- [x] 13. Deploy to the phone: `home-buddy-deploy origin/main` (backup → migrate → restart → health)
+- [x] 14. **You:** BotFather `/setprivacy` → Disable, then remove and re-add the bot in the group, then `/hubungkan`
 
 ## Verification
 

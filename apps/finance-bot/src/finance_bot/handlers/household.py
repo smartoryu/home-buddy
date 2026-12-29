@@ -105,7 +105,7 @@ async def start(
     )
 
 
-@router.message(Setup.waiting_name, F.text)
+@router.message(Setup.waiting_name, F.text, ~F.text.startswith("/"))
 async def create_household(
     message: Message,
     state: FSMContext,
@@ -117,6 +117,9 @@ async def create_household(
     if _is_group(message):
         await state.clear()
         await _answer_private_only(message, bot_instance)
+        return
+    if (message.text or "").startswith("/"):
+        # A command is not a household name (/join, /cancel, /help have their own handlers).
         return
     if user is not None:
         # Already registered (e.g. pressed /start twice) — do not create a second household.
@@ -205,12 +208,15 @@ async def join(
     session: AsyncSession,
     user: User | None,
     limiter: AttemptLimiter,
+    state: FSMContext,
     bot_instance: object | None = None,
 ) -> None:
     if _is_group(message):
         await _answer_private_only(message, bot_instance)
         return
     assert message.from_user is not None
+    # Joining by code abandons any half-finished "saya nama rumahmu?" setup.
+    await state.clear()
     if not limiter.allow(message.from_user.id):
         await message.answer(
             "Terlalu banyak percobaan kode. Coba lagi dalam satu jam ya, "

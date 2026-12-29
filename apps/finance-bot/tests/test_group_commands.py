@@ -76,6 +76,7 @@ async def test_join_in_a_group_is_refused_politely(session: AsyncSession) -> Non
         session,
         user=None,
         limiter=AttemptLimiter(),
+        state=FakeState(),  # type: ignore[arg-type]
         bot_instance=FakeBot(),
     )
     text, markup = message.answers[0]
@@ -213,3 +214,60 @@ async def test_unlink_in_an_unlinked_group_says_so(session: AsyncSession) -> Non
     message = FakeMessage("/lepas", 999, chat_id=-100111)
     await household_handlers.unlink_group(message, session, user=None, household=None)
     assert "belum terhubung" in message.answers[0][0]
+
+
+# --------------------------------------------------------------------------- onboarding vs commands
+
+
+async def test_join_during_household_setup_joins_instead_of_becoming_a_name(
+    session: AsyncSession, household: Household
+) -> None:
+    """/start then /join <code>: the command must join, not create a household named "/join ..."."""
+    from finance_bot.middlewares import AttemptLimiter
+
+    invite = await repo.create_invite(session, household_id=household.id)
+    state = FakeState()
+    state.value = "Setup:waiting_name"
+    message = FakeMessage(f"/join {invite.code}", 77777, chat_type="private", chat_id=77777)
+
+    await household_handlers.join(
+        message,  # type: ignore[arg-type]
+        SimpleNamespace(args=invite.code),  # type: ignore[arg-type]
+        session,
+        user=None,
+        limiter=AttemptLimiter(),
+        state=state,  # type: ignore[arg-type]
+        bot_instance=FakeBot(),
+    )
+
+    assert state.value is None  # the half-done setup was abandoned
+    joined = await repo.get_member_by_telegram_id(session, 77777)
+    assert joined is not None and joined.household_id == household.id
+    assert "Berhasil gabung" in message.answers[0][0]
+    households = list((await session.execute(__import__("sqlalchemy").select(Household))).scalars())
+    assert len(households) == 1  # nothing named "/join ..." was created
+
+
+async def test_the_household_setup_handler_ignores_a_command(
+    session: AsyncSession, household: Household
+) -> None:
+    """Belt and braces: even if the router let a command through, it is not a household name."""
+    from finance_bot.config import Settings
+
+    state = FakeState()
+    state.value = "Setup:waiting_name"
+    message = FakeMessage("/join 123456", 88888, chat_type="private", chat_id=88888)
+
+    await household_handlers.create_household(
+        message,  # type: ignore[arg-type]
+        state,  # type: ignore[arg-type]
+        session,
+        user=None,
+        settings=Settings(telegram_bot_token="x"),
+        bot_instance=FakeBot(),
+    )
+
+    assert message.answers == []
+    assert await repo.get_member_by_telegram_id(session, 88888) is None
+    households = list((await session.execute(__import__("sqlalchemy").select(Household))).scalars())
+    assert len(households) == 1
