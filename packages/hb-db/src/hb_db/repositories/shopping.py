@@ -31,6 +31,24 @@ async def get_session(session: AsyncSession, session_id: UUID) -> ShoppingSessio
     return await session.get(ShoppingSession, session_id)
 
 
+async def get_item(session: AsyncSession, item_id: UUID) -> ShoppingItem | None:
+    return await session.get(ShoppingItem, item_id)
+
+
+async def open_session_by_message(
+    session: AsyncSession, *, chat_id: int, message_id: int
+) -> ShoppingSession | None:
+    """The open list whose message is ``message_id`` in ``chat_id`` (a price reply)."""
+    result = await session.execute(
+        select(ShoppingSession).where(
+            ShoppingSession.chat_id == chat_id,
+            ShoppingSession.message_id == message_id,
+            ShoppingSession.status == ShoppingSessionStatus.OPEN,
+        )
+    )
+    return result.scalar_one_or_none()
+
+
 async def open_session(
     session: AsyncSession,
     *,
