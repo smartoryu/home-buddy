@@ -35,6 +35,7 @@ from hb_core.models import (
     ExtractedItem,
     ExtractedTransaction,
     MemberRole,
+    ShoppingSessionStatus,
     TransactionSource,
     TransactionStatus,
 )
@@ -82,6 +83,7 @@ __all__ = [
     "ExtractedTransaction",
     "MemberRole",
     "MonthPeriod",
+    "ShoppingSessionStatus",
     "TransactionSource",
     "TransactionStatus",
     "categories_for",

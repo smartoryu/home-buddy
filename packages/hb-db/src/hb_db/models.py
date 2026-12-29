@@ -20,6 +20,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     Column,
     DateTime,
     Float,
@@ -30,6 +31,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, Relationship, SQLModel
@@ -39,6 +41,7 @@ from hb_core import (
     CategoryKind,
     DraftStatus,
     MemberRole,
+    ShoppingSessionStatus,
     TransactionSource,
     TransactionStatus,
     utcnow,
@@ -82,6 +85,14 @@ class Household(SQLModel, table=True):
     name: str = Field(max_length=80)
     currency: str = Field(default="IDR", max_length=3)
     timezone: str = Field(default="Asia/Jakarta", max_length=64)
+    #: The one Telegram group linked with /hubungkan; reports and reminders go there.
+    group_chat_id: int | None = Field(
+        default=None, sa_column=Column(BigInteger, unique=True, nullable=True)
+    )
+    #: /pengingat nyala|mati — the 20:00 "nothing recorded today" nudge.
+    daily_nudge: bool = Field(
+        default=True, sa_column=Column(Boolean, nullable=False, server_default=text("true"))
+    )
     created_at: datetime = Field(default_factory=utcnow, sa_column=ts_column())
 
 
@@ -177,6 +188,7 @@ class Transaction(SQLModel, table=True):
         Index("ix_transactions_household_occurred_at", "household_id", "occurred_at"),
         Index("ix_transactions_household_category", "household_id", "category_id"),
         Index("ix_transactions_household_created_by", "household_id", "created_by"),
+        Index("ix_transactions_recurring_bill", "recurring_bill_id"),
     )
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
@@ -184,6 +196,10 @@ class Transaction(SQLModel, table=True):
     created_by: UUID = Field(foreign_key="users.id", ondelete="CASCADE")
     account_id: UUID = Field(foreign_key="accounts.id")
     category_id: UUID = Field(foreign_key="categories.id")
+    #: Set when a recurring bill was paid through its reminder; NULL for everything else.
+    recurring_bill_id: UUID | None = Field(
+        default=None, foreign_key="recurring_bills.id", ondelete="SET NULL"
+    )
     amount_minor: int = Field(sa_column=Column(BigInteger, nullable=False))
     currency: str = Field(default="IDR", max_length=3)
     occurred_at: datetime = Field(sa_column=Column(DateTime(timezone=True), nullable=False))
@@ -262,7 +278,10 @@ class Draft(SQLModel, table=True):
     """A pending extraction shown to the user as a message with a keyboard."""
 
     __tablename__ = "drafts"
-    __table_args__ = (Index("ix_drafts_pending", "status", "expires_at"),)
+    __table_args__ = (
+        Index("ix_drafts_pending", "status", "expires_at"),
+        Index("ix_drafts_chat_message", "chat_id", "message_id"),
+    )
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
     household_id: UUID = Field(foreign_key="households.id", ondelete="CASCADE")
@@ -271,6 +290,11 @@ class Draft(SQLModel, table=True):
     message_id: int | None = Field(default=None, sa_column=Column(BigInteger, nullable=True))
     #: Drafts created from one multi-line message share a batch id, so "save all" is one action.
     batch_id: UUID | None = Field(default=None, index=True)
+    #: The transaction this draft became. A reply to the saved message finds it through here
+    #: ("correct by replying").
+    transaction_id: UUID | None = Field(
+        default=None, foreign_key="transactions.id", ondelete="SET NULL"
+    )
     payload: dict[str, Any] = Field(sa_column=Column(JSONB, nullable=False))
     confidence: float = Field(default=0.5, sa_column=Column(Float, nullable=False))
     status: DraftStatus = Field(
@@ -328,8 +352,90 @@ class ReportDelivery(SQLModel, table=True):
     __tablename__ = "report_deliveries"
 
     household_id: UUID = Field(foreign_key="households.id", ondelete="CASCADE", primary_key=True)
-    period: str = Field(max_length=7, primary_key=True)
+    #: A month ("2026-10"), week ("week:2026-W52"), year ("year:2026"), nudge date, bill reminder…
+    period: str = Field(max_length=64, primary_key=True)
     sent_at: datetime = Field(default_factory=utcnow, sa_column=ts_column())
+
+
+# --------------------------------------------------------------------------- recurring bills
+class RecurringBill(SQLModel, table=True):
+    """A monthly bill: reminder the day before and on the due date until it is paid."""
+
+    __tablename__ = "recurring_bills"
+    __table_args__ = (
+        UniqueConstraint("household_id", "name", name="uq_recurring_bills_household_name"),
+        Index("ix_recurring_bills_household", "household_id"),
+    )
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    household_id: UUID = Field(foreign_key="households.id", ondelete="CASCADE")
+    name: str = Field(max_length=80)
+    amount_minor: int = Field(sa_column=Column(BigInteger, nullable=False))
+    category_id: UUID = Field(foreign_key="categories.id")
+    #: 1..31; a day past the end of a short month means the last day of that month.
+    day_of_month: int = Field(sa_column=Column(Integer, nullable=False))
+    active: bool = Field(
+        default=True, sa_column=Column(Boolean, nullable=False, server_default=text("true"))
+    )
+    created_by: UUID | None = Field(default=None, foreign_key="users.id", ondelete="SET NULL")
+    created_at: datetime = Field(default_factory=utcnow, sa_column=ts_column())
+
+
+# --------------------------------------------------------------------------- shopping list
+class ShoppingSession(SQLModel, table=True):
+    """One shopping trip's list; a household has at most one open session."""
+
+    __tablename__ = "shopping_sessions"
+    __table_args__ = (
+        Index(
+            "uq_shopping_sessions_open",
+            "household_id",
+            unique=True,
+            postgresql_where=text("status = 'open'"),
+        ),
+        Index("ix_shopping_sessions_household", "household_id"),
+    )
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    household_id: UUID = Field(foreign_key="households.id", ondelete="CASCADE")
+    status: ShoppingSessionStatus = Field(
+        default=ShoppingSessionStatus.OPEN,
+        sa_column=Column(sa_enum(ShoppingSessionStatus), nullable=False),
+    )
+    opened_by: UUID | None = Field(default=None, foreign_key="users.id", ondelete="SET NULL")
+    opened_at: datetime = Field(default_factory=utcnow, sa_column=ts_column())
+    closed_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
+    )
+    store: str | None = Field(default=None, max_length=120)
+    transaction_id: UUID | None = Field(
+        default=None, foreign_key="transactions.id", ondelete="SET NULL"
+    )
+    chat_id: int | None = Field(default=None, sa_column=Column(BigInteger, nullable=True))
+    message_id: int | None = Field(default=None, sa_column=Column(BigInteger, nullable=True))
+
+
+class ShoppingItem(SQLModel, table=True):
+    __tablename__ = "shopping_items"
+    __table_args__ = (Index("ix_shopping_items_session", "session_id"),)
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    session_id: UUID = Field(foreign_key="shopping_sessions.id", ondelete="CASCADE")
+    name: str = Field(max_length=120)
+    qty: Decimal = Field(default=Decimal(1), sa_column=Column(Numeric(12, 3), nullable=False))
+    unit_amount_minor: int | None = Field(default=None, sa_column=Column(BigInteger, nullable=True))
+    total_amount_minor: int | None = Field(
+        default=None, sa_column=Column(BigInteger, nullable=True)
+    )
+    bought: bool = Field(
+        default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false"))
+    )
+    removed_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
+    )
+    added_by: UUID | None = Field(default=None, foreign_key="users.id", ondelete="SET NULL")
+    position: int = Field(default=0)
+    created_at: datetime = Field(default_factory=utcnow, sa_column=ts_column())
 
 
 ALL_TABLES = (
@@ -346,4 +452,7 @@ ALL_TABLES = (
     Extraction,
     Budget,
     ReportDelivery,
+    RecurringBill,
+    ShoppingItem,
+    ShoppingSession,
 )

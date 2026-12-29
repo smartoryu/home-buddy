@@ -10,6 +10,6 @@ Each module owns one aggregate:
 Views (``CategoryTotal``, ``ExportRow``, …) live in :mod:`hb_db.repositories.views`.
 """
 
-from hb_db.repositories import categories, drafts, households, transactions, views
+from hb_db.repositories import bills, categories, drafts, households, shopping, transactions, views
 
-__all__ = ["categories", "drafts", "households", "transactions", "views"]
+__all__ = ["bills", "categories", "drafts", "households", "shopping", "transactions", "views"]

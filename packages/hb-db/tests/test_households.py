@@ -101,3 +101,50 @@ async def test_removing_the_owner_removes_the_household_cascade(
 ) -> None:
     await repo.remove_member(session, owner)
     assert await repo.get_household(session, household.id) is not None  # household survives
+
+
+# --------------------------------------------------------------------------- linked group
+
+
+async def test_a_group_is_linked_and_found_by_chat_id(
+    session: AsyncSession, household: Household
+) -> None:
+    await repo.link_group(session, household, -1001234567890)
+
+    found = await repo.get_by_group_chat(session, -1001234567890)
+    assert found is not None and found.id == household.id
+    assert household.group_chat_id == -1001234567890
+    assert await repo.get_by_group_chat(session, -100999) is None
+
+
+async def test_a_group_cannot_be_linked_to_two_households(
+    session: AsyncSession, household: Household
+) -> None:
+    other, _ = await repo.bootstrap_household(
+        session, telegram_id=999111, display_name="Budi", household_name="Rumah Budi"
+    )
+    await repo.link_group(session, household, -100555)
+
+    with pytest.raises(repo.GroupLinkError):
+        await repo.link_group(session, other, -100555)
+    assert other.group_chat_id is None
+
+
+async def test_relinking_the_same_group_to_the_same_household_is_fine(
+    session: AsyncSession, household: Household
+) -> None:
+    await repo.link_group(session, household, -100555)
+    await repo.link_group(session, household, -100555)
+    assert household.group_chat_id == -100555
+
+
+async def test_unlink_clears_the_group(session: AsyncSession, household: Household) -> None:
+    await repo.link_group(session, household, -100555)
+    await repo.unlink_group(session, household)
+
+    assert household.group_chat_id is None
+    assert await repo.get_by_group_chat(session, -100555) is None
+
+
+async def test_daily_nudge_defaults_on(session: AsyncSession, household: Household) -> None:
+    assert household.daily_nudge is True

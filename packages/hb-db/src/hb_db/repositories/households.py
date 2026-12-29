@@ -91,6 +91,34 @@ async def bootstrap_household(
     return household, owner
 
 
+class GroupLinkError(Exception):
+    """The group is already linked to another household."""
+
+
+async def get_by_group_chat(session: AsyncSession, chat_id: int) -> Household | None:
+    """The household whose linked group this is, or ``None``."""
+    result = await session.execute(select(Household).where(Household.group_chat_id == chat_id))
+    return result.scalar_one_or_none()
+
+
+async def link_group(session: AsyncSession, household: Household, chat_id: int) -> Household:
+    """Link a group to this household. A group belongs to at most one household."""
+    owner = await get_by_group_chat(session, chat_id)
+    if owner is not None and owner.id != household.id:
+        raise GroupLinkError("Grup ini sudah terhubung ke rumah lain.")
+    household.group_chat_id = chat_id
+    session.add(household)
+    await session.flush()
+    return household
+
+
+async def unlink_group(session: AsyncSession, household: Household) -> Household:
+    household.group_chat_id = None
+    session.add(household)
+    await session.flush()
+    return household
+
+
 async def get_member_by_telegram_id(session: AsyncSession, telegram_id: int) -> User | None:
     result = await session.execute(select(User).where(User.telegram_id == telegram_id))
     return result.scalar_one_or_none()

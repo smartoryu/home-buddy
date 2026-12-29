@@ -91,6 +91,12 @@ class DraftStatus(StrEnum):
     DISCARDED = "discarded"
 
 
+class ShoppingSessionStatus(StrEnum):
+    OPEN = "open"
+    CLOSED = "closed"
+    CANCELLED = "cancelled"
+
+
 class ExtractedItem(BaseModel):
     """One line on a receipt."""
 

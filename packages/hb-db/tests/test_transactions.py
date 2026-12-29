@@ -345,3 +345,110 @@ async def test_category_kind_filters_are_respected(
     )
     assert expenses == []
     assert income[0].slug == "gaji"
+
+
+# --------------------------------------------------------------------------- search and "today"
+
+
+async def test_search_matches_text_amount_and_period(
+    session: AsyncSession, household: Household, owner: User, account: Account
+) -> None:
+    await add(
+        session,
+        household,
+        owner,
+        account,
+        amount=200_000,
+        when=at(2026, 10, 2),
+        merchant="Bensin mobil",
+    )
+    await add(
+        session,
+        household,
+        owner,
+        account,
+        amount=45_000,
+        when=at(2026, 10, 3),
+        merchant="Sate taichan",
+    )
+    await add(
+        session,
+        household,
+        owner,
+        account,
+        amount=600_000,
+        when=at(2026, 11, 1),
+        merchant="Bensin kapal",
+    )
+    phone = await add(
+        session,
+        household,
+        owner,
+        account,
+        amount=80_000,
+        when=at(2026, 10, 4),
+        merchant=None,
+        category="belanja",
+    )
+    phone.note = "beli 100% kopi"
+    await session.flush()
+
+    rows, total, count = await repo.search_transactions(session, household.id, text="bensin")
+    assert {r.merchant for r in rows} == {"Bensin mobil", "Bensin kapal"}
+    assert (total, count) == (800_000, 2)
+
+    rows, total, count = await repo.search_transactions(
+        session, household.id, text="bensin", min_amount=500_000
+    )
+    assert [r.merchant for r in rows] == ["Bensin kapal"] and (total, count) == (600_000, 1)
+
+    rows, _, _ = await repo.search_transactions(session, household.id, max_amount=50_000)
+    assert [r.merchant for r in rows] == ["Sate taichan"]
+
+    # A literal % must not act as a wildcard: only the note containing "100%" matches.
+    rows, _, _ = await repo.search_transactions(session, household.id, text="100%")
+    assert [r.id for r in rows] == [phone.id]
+
+    month = MonthPeriod(2026, 10)
+    start, end = month.bounds_utc("Asia/Jakarta")
+    rows, total, count = await repo.search_transactions(session, household.id, start=start, end=end)
+    assert count == 3 and total == 200_000 + 45_000 + 80_000
+    assert len(rows) == 3
+
+    # Category names are searched too.
+    rows, _, _ = await repo.search_transactions(session, household.id, text="makan")
+    assert len(rows) == 3  # the three added with the default category "makan"
+
+
+async def test_search_limit_keeps_the_total_of_every_match(
+    session: AsyncSession, household: Household, owner: User, account: Account
+) -> None:
+    for day in range(1, 6):
+        await add(
+            session,
+            household,
+            owner,
+            account,
+            amount=10_000 * day,
+            when=at(2026, 10, day),
+            merchant="Kopi",
+        )
+
+    rows, total, count = await repo.search_transactions(session, household.id, text="kopi", limit=2)
+    assert len(rows) == 2 and count == 5 and total == 150_000
+    assert rows[0].occurred_at > rows[1].occurred_at  # newest first
+
+
+async def test_count_recorded_between_uses_created_at(
+    session: AsyncSession, household: Household, owner: User, account: Account
+) -> None:
+    from datetime import timedelta
+
+    from hb_core import utcnow
+
+    start = utcnow() - timedelta(hours=1)
+    end = utcnow() + timedelta(hours=1)
+    assert await repo.count_recorded_between(session, household.id, start=start, end=end) == 0
+
+    await add(session, household, owner, account, amount=25_000, when=at(2026, 12, 1))
+    assert await repo.count_recorded_between(session, household.id, start=start, end=end) == 1

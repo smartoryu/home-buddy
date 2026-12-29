@@ -81,6 +81,26 @@ async def list_batch(session: AsyncSession, batch_id: UUID) -> list[Draft]:
     return list(result.scalars())
 
 
+async def saved_drafts_by_message(
+    session: AsyncSession, *, chat_id: int, message_id: int
+) -> list[Draft]:
+    """Saved drafts whose message is ``message_id`` in ``chat_id`` — a reply to it can correct them.
+
+    A single-line draft gives one row; a saved batch gives one per line, in save order.
+    """
+    result = await session.execute(
+        select(Draft)
+        .where(
+            Draft.chat_id == chat_id,
+            Draft.message_id == message_id,
+            Draft.status == DraftStatus.SAVED,
+            Draft.transaction_id.is_not(None),
+        )
+        .order_by(Draft.created_at, Draft.id)
+    )
+    return list(result.scalars())
+
+
 async def latest_pending_draft(session: AsyncSession, user_id: UUID) -> Draft | None:
     result = await session.execute(
         select(Draft)

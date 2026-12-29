@@ -73,6 +73,7 @@ async def create_transaction(
     note: str | None = None,
     source: TransactionSource = TransactionSource.MANUAL,
     items: Sequence[ExtractedItem] = (),
+    recurring_bill_id: UUID | None = None,
 ) -> Transaction:
     transaction = Transaction(
         household_id=household_id,
@@ -86,6 +87,7 @@ async def create_transaction(
         note=note,
         source=source,
         status=TransactionStatus.CONFIRMED,
+        recurring_bill_id=recurring_bill_id,
         items=_item_rows(items),
     )
     session.add(transaction)
@@ -620,3 +622,109 @@ def format_line(transaction: TransactionView) -> str:
         f" · {transaction.merchant or transaction.category_name}"
         f" · {transaction.member_name}"
     )
+
+
+# --------------------------------------------------------------------------- search & periods
+
+
+def _escape_like(text: str) -> str:
+    """Literal ``%`` and ``_`` in a search term must not act as wildcards."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+async def search_transactions(
+    session: AsyncSession,
+    household_id: UUID,
+    *,
+    text: str | None = None,
+    min_amount: int | None = None,
+    max_amount: int | None = None,
+    start: datetime | None = None,
+    end: datetime | None = None,
+    limit: int = 15,
+) -> tuple[list[Transaction], int, int]:
+    """Search confirmed transactions. Returns ``(newest rows, total_minor of all matches, count)``.
+
+    ``text`` matches merchant, note or category name (case-insensitive, literal). The total and
+    count cover every match, not just the ``limit`` rows returned.
+    """
+    conditions = [
+        Transaction.household_id == household_id,
+        Transaction.status == TransactionStatus.CONFIRMED,
+    ]
+    if text and text.strip():
+        pattern = f"%{_escape_like(text.strip())}%"
+        conditions.append(
+            Category.name.ilike(pattern, escape="\\")
+            | Transaction.merchant.ilike(pattern, escape="\\")
+            | Transaction.note.ilike(pattern, escape="\\")
+        )
+    if min_amount is not None:
+        conditions.append(Transaction.amount_minor >= min_amount)
+    if max_amount is not None:
+        conditions.append(Transaction.amount_minor <= max_amount)
+    if start is not None:
+        conditions.append(Transaction.occurred_at >= start)
+    if end is not None:
+        conditions.append(Transaction.occurred_at < end)
+
+    matching = select(Transaction.id).join(Category, Category.id == Transaction.category_id)
+    matching = matching.where(*conditions)
+    rows = await session.execute(
+        select(Transaction)
+        .join(Category, Category.id == Transaction.category_id)
+        .where(*conditions)
+        .order_by(Transaction.occurred_at.desc(), Transaction.created_at.desc())
+        .limit(limit)
+    )
+    totals = await session.execute(
+        select(func.count(), func.coalesce(func.sum(Transaction.amount_minor), 0)).where(
+            Transaction.id.in_(matching)
+        )
+    )
+    count, total_minor = totals.one()
+    return list(rows.scalars()), int(total_minor or 0), int(count or 0)
+
+
+async def count_recorded_between(
+    session: AsyncSession,
+    household_id: UUID,
+    *,
+    start: datetime,
+    end: datetime,
+) -> int:
+    """Confirmed transactions recorded (created) in a window — the daily nudge asks."""
+    result = await session.execute(
+        select(func.count())
+        .select_from(Transaction)
+        .where(
+            Transaction.household_id == household_id,
+            Transaction.status == TransactionStatus.CONFIRMED,
+            Transaction.created_at >= start,
+            Transaction.created_at < end,
+        )
+    )
+    return int(result.scalar_one())
+
+
+async def bill_paid_between(
+    session: AsyncSession,
+    household_id: UUID,
+    bill_id: UUID,
+    *,
+    start: datetime,
+    end: datetime,
+) -> bool:
+    """Whether a recurring bill has a confirmed transaction in the window (one billing month)."""
+    result = await session.execute(
+        select(Transaction.id)
+        .where(
+            Transaction.household_id == household_id,
+            Transaction.recurring_bill_id == bill_id,
+            Transaction.status == TransactionStatus.CONFIRMED,
+            Transaction.occurred_at >= start,
+            Transaction.occurred_at < end,
+        )
+        .limit(1)
+    )
+    return result.scalar_one_or_none() is not None
