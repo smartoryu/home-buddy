@@ -524,7 +524,6 @@ async def test_a_day_with_an_entry_gets_no_nudge(
     job_env: async_sessionmaker[AsyncSession],
 ) -> None:
     from finance_bot.jobs import nudge
-    from hb_core import utcnow
     from hb_db.repositories import transactions as tx_repo
     from hb_db.repositories.categories import resolve
 
@@ -541,7 +540,7 @@ async def test_a_day_with_an_entry_gets_no_nudge(
         )
         assert account is not None
         category = await resolve(session, household.id, "makan")
-        await tx_repo.create_transaction(
+        entry = await tx_repo.create_transaction(
             session,
             household_id=household.id,
             created_by=owner.id,
@@ -549,9 +548,13 @@ async def test_a_day_with_an_entry_gets_no_nudge(
             category_id=category.id,
             amount_minor=15_000,
             currency="IDR",
-            occurred_at=utcnow(),
+            occurred_at=EVENING,
             merchant="Kopi",
         )
+        # created_at defaults to the real clock; pin it to the day under test so this stays
+        # deterministic whenever the suite runs.
+        entry.created_at = EVENING
+        session.add(entry)
         await session.commit()
 
     bot = FakeBot()
