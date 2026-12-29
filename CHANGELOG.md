@@ -13,4 +13,8 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **infra:** Bi-weekly scheduled backups instead of nightly
 
 
+### Testing
+- **nudge:** Pin created_at so the no-entry nudge test is date-independent
+
+
 
