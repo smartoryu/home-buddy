@@ -252,6 +252,34 @@ class PeriodLike(Protocol):
     def bounds_utc(self, tz_name: str = DEFAULT_TIMEZONE) -> tuple[datetime, datetime]: ...
 
 
+def parse_month_reference(
+    text: str, *, now: datetime | None = None, tz_name: str = DEFAULT_TIMEZONE
+) -> MonthPeriod | None:
+    """A month as people type it in a search: ``2026-10``, ``oktober``, ``okt 2026``, ``okt``.
+
+    A bare month name means the most recent such month that is not in the future, so
+    "desember" read in August 2026 is December 2025. Returns ``None`` when it is not a month.
+    """
+    raw = " ".join(text.split()).strip().lower()
+    if not raw:
+        return None
+    match = re.match(r"^(?:bulan\s+)?([a-z]+)(?:\s+(\d{4}))?$", raw)
+    if match is not None and match.group(1) in _MONTH_INDEX:
+        month = _MONTH_INDEX[match.group(1)]
+        year_text = match.group(2)
+        today = to_local(now or utcnow(), tz_name).date()
+        if year_text is not None:
+            return MonthPeriod(int(year_text), month)
+        year = today.year
+        if month > today.month:
+            year -= 1
+        return MonthPeriod(year, month)
+    try:
+        return MonthPeriod.parse(raw)
+    except ValueError:
+        return None
+
+
 def parse_day_month(
     text: str, *, now: datetime | None = None, tz_name: str = DEFAULT_TIMEZONE
 ) -> date:

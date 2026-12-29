@@ -134,3 +134,24 @@ def test_week_bounds_are_local_midnights_in_utc() -> None:
     assert not week.contains(
         datetime(2026, 12, 27, 17, 0, tzinfo=UTC), "Asia/Jakarta"
     )  # Monday 00:00
+
+
+# --------------------------------------------------------------------------- month references
+
+
+def test_month_reference_accepts_numbers_and_indonesian_names() -> None:
+    from hb_core.time import parse_month_reference
+
+    assert parse_month_reference("2026-10") == MonthPeriod(2026, 10)
+    assert parse_month_reference("2026/03") == MonthPeriod(2026, 3)
+    now = datetime(2026, 12, 29, 10, 0, tzinfo=UTC)
+    assert parse_month_reference("oktober", now=now) == MonthPeriod(2026, 10)
+    assert parse_month_reference("okt", now=now) == MonthPeriod(2026, 10)
+    assert parse_month_reference("oktober 2025", now=now) == MonthPeriod(2025, 10)
+    assert parse_month_reference("bulan desember", now=now) == MonthPeriod(2026, 12)
+    # a month still in the future means last year's
+    assert parse_month_reference("desember", now=datetime(2026, 8, 1, tzinfo=UTC)) == MonthPeriod(
+        2025, 12
+    )
+    assert parse_month_reference("bensin") is None
+    assert parse_month_reference("") is None

@@ -15,6 +15,7 @@ from finance_bot.handlers import (
     finance,
     household,
     reports,
+    search,
     transactions,
 )
 
@@ -28,5 +29,6 @@ def build_routers() -> list[Router]:
         editing.router,
         reports.router,
         finance.router,
+        search.router,
         transactions.router,
     ]
