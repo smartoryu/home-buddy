@@ -92,12 +92,40 @@ ini` — that is a deliberate design choice, see `docs/adr/0002-edit-permissions
 
 ## 7. Groups vs direct messages
 
-- **Direct message** is the normal setup: one chat per person, one shared household.
-- **A group** works too, but add the bot to the group and give it privacy mode *off*
-  (`/setprivacy` → *Disable* in BotFather) if you want it to read plain messages, not just
-  commands. In groups, commands are ` /laporan@your_bot`.
-- Do not run two copies of the bot against the same token. Telegram allows one long poller; the
-  second one gets `Conflict: terminated by other getUpdates request`.
+- **Direct message** is the normal setup: one chat per person, one shared household. Everything
+  works there with no extra steps.
+- **A family group** works too, and is where the scheduled messages go once it is linked.
+
+### Making the bot work in a group
+
+1. In **@BotFather**: `/setprivacy` → choose your bot → **Disable**. (New bots start with privacy
+   *on*, which means Telegram does not deliver ordinary group messages to the bot at all.)
+2. **Remove the bot from the group and add it again** — Telegram only applies the change on re-join.
+3. In the group, the **owner** sends `/hubungkan`. The bot confirms the group is linked to the
+   household. `/lepas` unlinks it again.
+
+Now in the group:
+
+- **Record** with the trigger word `catat` **and** an amount: `catat makan siang 45rb`. The trigger
+  is removed before parsing, so batches work too (`catat 26 Oktober` + lines). `catat` without an
+  amount gets a short hint; an amount without `catat` is treated as chit-chat and ignored.
+- **Photos** are read only when the caption starts with `catat` (`catat struk ini`) — family photos
+  are never sent to the AI. The receipt supplies the amount.
+- **Correct** a saved entry by **replying to the bot's message**: `salah, 54rb`,
+  `kategori transport`, `kemarin`, `tgl 25`, `di indomaret` or `hapus`. (Replying to the bot counts
+  as addressing it; no `catat` needed.) Replying to a saved batch asks which line first: `2 50rb`.
+- **Only household members** are answered; anyone else in the group is ignored silently, and an
+  unlinked group only responds to `/hubungkan`.
+- Setup commands (`/start`, `/join`, `/invite`) stay in private chat — in a group they answer with a
+  button to the private chat.
+- Commands in groups can be `/laporan@your_bot`; Telegram offers them in the menu automatically.
+- The **monthly report**, **bill reminders**, the **weekly summary** and the **daily nudge** go to
+  the linked group; with no group linked they go to the owner privately.
+- If the group has only your household in it, that is the intended setup. People outside the
+  household would see the group's reports but never be able to record or edit.
+
+Do not run two copies of the bot against the same token. Telegram allows one long poller; the
+second one gets `Conflict: terminated by other getUpdates request`.
 
 ## 8. When something is wrong
 

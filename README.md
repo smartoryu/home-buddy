@@ -53,9 +53,29 @@ docs/                setup guides, ADRs, build journal
 | `/anggaran` | set / list / clear monthly limits per category |
 | `/akun` | list, add and pick accounts (cash, bank, e-wallet, credit) |
 | `/kategori`, `/anggota`, `/history` | taxonomy with spend, members, recent corrections |
+| `/tagihan` | recurring bills: list, `tambah listrik 450rb tgl 20`, `hapus listrik`; 08:00 reminders with **Sudah dibayar** / **Nominal lain** |
+| `/cari <kata> [>500rb] [oktober]` | search transactions by text, amount and month |
+| `/belanja <barang, …>` | shared shopping list: add / remove items, fill prices now or later, **Selesai** makes one transaction |
+| `/pengingat nyala\|mati` | the 20:00 nudge when nothing was recorded that day |
+| `/tahunan [YYYY]` | year in review with a chart of spend per month |
+| `/hubungkan`, `/lepas` | link or unlink a family **group** (owner, sent inside the group) |
 
 Send a **photo of a receipt** or a sentence like `makan siang 45rb di sate taichan` to record
 something. Nothing is written without a tap.
+
+### In a group chat
+
+Link the group once with `/hubungkan` (the owner sends it inside the group; `/lepas` undoes it).
+In a group the bot reads only:
+
+- lines that start with **`catat` and contain an amount** — `catat makan siang 45rb`;
+- **photos whose caption starts with `catat`** (the receipt supplies the amount);
+- **replies to its own message** — correct a saved entry by replying `salah, 54rb`,
+  `kategori transport`, `kemarin`, `di indomaret` or `hapus`.
+
+Everything else is ignored silently. Reports, bill reminders, the weekly summary and the nudge go
+to the linked group; with no group linked they go to the owner privately. Setup commands
+(`/start`, `/join`, `/invite`) stay in private chat.
 
 ### One message, many expenses
 

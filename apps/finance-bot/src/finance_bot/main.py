@@ -13,7 +13,7 @@ from collections.abc import Awaitable, Callable
 
 from aiogram import Dispatcher
 from aiogram.exceptions import TelegramNetworkError
-from aiogram.types import BotCommand
+from aiogram.types import BotCommand, BotCommandScopeAllGroupChats
 
 from finance_bot.config import Settings, get_settings
 from finance_bot.dispatcher import build_bot, build_dispatcher
@@ -39,6 +39,29 @@ COMMANDS = [
     BotCommand(command="anggota", description="Anggota rumah"),
     BotCommand(command="invite", description="Kode undangan 6 angka"),
     BotCommand(command="join", description="Gabung ke rumah lain"),
+    BotCommand(command="tagihan", description="Tagihan tetap & pengingatnya"),
+    BotCommand(command="cari", description="Cari transaksi"),
+    BotCommand(command="belanja", description="Daftar belanja bersama"),
+    BotCommand(command="pengingat", description="Pengingat harian 20:00"),
+    BotCommand(command="tahunan", description="Rekap setahun"),
+    BotCommand(command="hubungkan", description="Hubungkan grup ke rumah"),
+    BotCommand(command="lepas", description="Lepas grup dari rumah"),
+    BotCommand(command="help", description="Daftar perintah"),
+]
+
+#: The shorter menu Telegram shows inside groups: what makes sense in a family chat.
+GROUP_COMMANDS = [
+    BotCommand(command="laporan", description="Rekap bulan ini"),
+    BotCommand(command="export", description="Unduh CSV bulan ini"),
+    BotCommand(command="riwayat", description="Transaksi terakhir"),
+    BotCommand(command="stats", description="Ringkasan cepat bulan ini"),
+    BotCommand(command="tagihan", description="Tagihan tetap & pengingatnya"),
+    BotCommand(command="cari", description="Cari transaksi"),
+    BotCommand(command="belanja", description="Daftar belanja bersama"),
+    BotCommand(command="pengingat", description="Pengingat harian 20:00"),
+    BotCommand(command="tahunan", description="Rekap setahun"),
+    BotCommand(command="hubungkan", description="Hubungkan grup ini ke rumah"),
+    BotCommand(command="lepas", description="Lepas grup ini dari rumah"),
     BotCommand(command="help", description="Daftar perintah"),
 ]
 
@@ -111,6 +134,14 @@ async def serve(settings: Settings) -> None:
             )
         except TelegramNetworkError:
             logger.warning("could not publish the command menu; polling anyway")
+        try:
+            await _retry_telegram(
+                lambda: bot.set_my_commands(GROUP_COMMANDS, scope=BotCommandScopeAllGroupChats()),
+                label="setMyCommands(group)",
+                attempts=3,
+            )
+        except TelegramNetworkError:
+            logger.warning("could not publish the group command menu; polling anyway")
 
         scheduler = build_scheduler(bot, session_factory, settings)
         scheduler.start()

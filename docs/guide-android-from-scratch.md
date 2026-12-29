@@ -769,6 +769,51 @@ falls back to the others if that one fails.
    use). They open the bot and send `/join 482913`.
 7. If you added an AI key: send a **photo** of a receipt (as a *photo*, not as a *file*).
 
+8. **Fix a saved entry by replying to it.** Reply to the bot's "saved" message with what was
+   wrong: `salah, 54rb` (amount), `kategori transport`, `kemarin` or `tgl 25` (date), `di indomaret`
+   (shop), or `hapus` (remove). The bot replies with what changed.
+
+### Using it in a family group
+
+The bot can live in a family group chat. Three quick steps once:
+
+1. In **@BotFather**, send `/setprivacy`, choose your bot, tap **Disable**. *(Bots start with
+   "privacy on", which hides ordinary group messages from them.)*
+2. **Remove the bot from the group and add it again** (Telegram applies the change only on re-join).
+3. In the group, **you (the owner)** send `/hubungkan`. The bot confirms the group is linked.
+   `/lepas` undoes it.
+
+In the group, the bot is deliberately quiet. It only reads:
+
+- messages that start with **`catat` and have an amount**: `catat makan siang 45rb`. Without
+  `catat`, or without an amount, it says nothing (except a short hint if you typed `catat` alone).
+  A whole day still works: `catat 26 Oktober` then one expense per line.
+- **photos whose caption starts with `catat`** (a family photo is never sent to the AI).
+- **replies to its own messages**: reply `salah, 54rb` to a saved entry to fix it.
+
+Its replies thread under your message, so everyone can see whose entry it is. Only household
+members get answers; guests are ignored. The monthly report, bill reminders, weekly summary and
+evening nudge arrive **in the group** once it is linked.
+
+### More commands worth knowing
+
+- **`/belanja telur, susu 2`** — a shared shopping list. Tap **✅ Beli** on an item to type its price
+  later (`30rb`, or `2x15rb`), or reply to the list message with `telur 30rb, susu 36rb`. Tap
+  **🧾 Selesai** and the bought items become **one transaction**; items you didn't buy can be moved
+  to the next list.
+- **`/tagihan`** — repeating bills. Add one with `/tagihan tambah listrik 450rb tgl 20`. The bot
+  reminds the group the day before and on the due date (08:00); tap **✅ Sudah dibayar** to record
+  it, or **✏️ Nominal lain** if the amount was different.
+- **`/cari bensin`** — search your history. You can add a size (`>500rb`, `<50rb`) and a month
+  (`/cari oktober makan`).
+- **`/tahunan 2026`** — a year in review with a chart of spending per month. Also sent
+  automatically every 1 January.
+- **`/pengingat mati`** — switch off the 20:00 reminder for days with no entries (`nyala` turns it
+  back on).
+- A **weekly summary** arrives every Monday morning: last week's total, top categories, each
+  member's share, budgets above 80%, and a warning when a category jumped far above its usual
+  amount.
+
 The full command list: send `/help`. Full explanations: [`docs/setup-telegram.md`](setup-telegram.md).
 
 **Final test — does it survive trouble?**

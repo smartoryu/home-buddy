@@ -42,9 +42,46 @@ you ── photo / text ──▶ Telegram ──▶ finance-bot ──▶ draft
 | `/anggaran` | monthly budget per category |
 | `/akun` | accounts: cash, bank, e-wallet, credit |
 | `/kategori`, `/anggota`, `/history` | categories with spend, members, recent corrections |
+| `/tagihan [tambah <nama> <nominal> tgl <D> | hapus <nama>]` | recurring bills with 08:00 reminders |
+| `/cari <kata> [>500rb] [oktober]` | search by text, amount comparison and month |
+| `/belanja [<barang, …> | hapus <nama>]` | shared shopping list; prices now or later; **Selesai** → one transaction |
+| `/pengingat [nyala\|mati]` | 20:00 nudge when nothing was recorded today |
+| `/tahunan [YYYY]` | year in review + bar chart per month |
+| `/hubungkan`, `/lepas` | link / unlink a group to the household (owner, in the group) |
 
 Recording: send a receipt **photo**, a sentence (`makan siang 45rb di sate taichan`), or a whole
 day at once (a date line, then one `item amount` per line).
+
+### Groups
+
+Link a group once with `/hubungkan` (owner, inside the group); `/lepas` unlinks it. In a linked
+group the bot only reacts to household members, and only to:
+
+- text that starts with **`catat` and contains an amount** — the trigger is stripped before parsing,
+  batches work (`catat 26 Oktober` …); `catat` without an amount gets one short hint, an amount
+  without `catat` is silence;
+- **photos with a `catat` caption** (family photos are never sent to the AI);
+- **replies to its own messages** — a saved draft is corrected by replying to its message:
+  `salah, 54rb`, `kategori transport`, `kemarin`, `tgl 25`, `di indomaret`, `hapus`. A reply to a
+  saved batch asks which line first (`2 50rb`).
+
+Everything else in the group is ignored silently (no onboarding reply, no AI call). Onboarding
+(`/start`, `/join`, `/invite`) only works in private chat; in a group it answers with a button to
+the private chat. An unlinked group only passes `/hubungkan`; other commands get the hint.
+
+### Scheduled messages (household timezone)
+
+| When | What | Where |
+| --- | --- | --- |
+| 02:30 (on the phone host) | encrypted backup to Telegram — see `infra/android/` | owner's chat with the bot |
+| 1st, 09:00 | monthly report + CSV | linked group, else owner |
+| daily, 08:00 | bill reminder H-1 and on the due date, until paid | linked group, else owner |
+| Monday, 08:00 (catch-up Tuesday) | weekly summary: change vs last week, top 3 categories, per member, budgets ≥80%, and **⚠️ Lonjakan** when a category is ≥2× its four-week average and ≥Rp 100.000 more (max 3) | linked group, else owner |
+| daily, 20:00 | nudge if nothing was recorded that day (`/pengingat mati` turns it off) | linked group, else owner |
+| 1 Jan, 09:00 (catch-up to 7 Jan) | year in review + bar chart per month | linked group, else owner |
+
+Every scheduled message claims its key in `report_deliveries` first, so a restart never sends it
+twice (`2026-10`, `week:2026-W52`, `nudge:2026-12-29`, `year:2026`, `bill:<id>:<due>:d-1`).
 
 ## Run it
 
