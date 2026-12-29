@@ -246,7 +246,7 @@ later, while shopping or after.
 - [x] 9. Daily nudge + `/pengingat`, with tests
 - [x] 9b. Shopping list: sessions, add/remove, prices later, Selesai → one transaction with items, carry-over, with tests
 - [x] 10. Year-in-review job + `/tahunan`, with tests
-- [ ] 11. Command menus (private and group scopes); docs and README
+- [x] 11. Command menus (private and group scopes); docs and README
 - [ ] 12. Commits in batches (one per step), CI green, push, release **v0.3.0**
 - [ ] 13. Deploy to the phone: `home-buddy-deploy origin/main` (backup → migrate → restart → health)
 - [ ] 14. **You:** BotFather `/setprivacy` → Disable, then remove and re-add the bot in the group, then `/hubungkan`
