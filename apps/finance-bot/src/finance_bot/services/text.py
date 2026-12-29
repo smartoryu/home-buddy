@@ -122,6 +122,47 @@ def fallback_extraction(
     )
 
 
+#: In a group the bot reads only messages that start with this word AND contain an amount.
+GROUP_TRIGGER = "catat"
+
+
+def strip_group_trigger(text: str) -> str | None:
+    """The text after a leading ``catat``, or ``None`` when the trigger is not there.
+
+    ``"catat makan 45rb"`` → ``"makan 45rb"``; ``"catat"`` alone → ``""``. Case-insensitive on the
+    first word only; anything after it is left exactly as typed.
+    """
+    stripped = text.strip()
+    if not stripped:
+        return None
+    parts = stripped.split(None, 1)
+    if parts[0].lower() != GROUP_TRIGGER:
+        return None
+    return parts[1].strip() if len(parts) > 1 else ""
+
+
+def has_amount(text: str, *, currency: str = "IDR") -> bool:
+    """Whether the text contains a usable amount, read without any model."""
+    for token in _amount_candidates(text):
+        try:
+            amount = parse_amount(token, currency=currency)
+        except AmountParseError:
+            continue
+        if 0 < amount < 1_000_000_000_000:
+            return True
+    return False
+
+
+def is_group_entry(text: str, *, currency: str = "IDR") -> bool:
+    """A group-chat entry needs the trigger word **and** an amount. Everything else is chit-chat.
+
+    ``catat`` with no amount is not an entry either — the handler answers that with a hint (the
+    person clearly addressed the bot). An amount without ``catat`` is ignored silently.
+    """
+    body = strip_group_trigger(text)
+    return body is not None and has_amount(body, currency=currency)
+
+
 def _amount_candidates(text: str) -> list[str]:
     """Words that look like they carry a number, longest first (``Rp 45.000`` before ``45``)."""
     words = text.replace("\n", " ").split()

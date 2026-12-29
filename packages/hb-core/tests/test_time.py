@@ -82,3 +82,55 @@ def test_parse_datetime_variants() -> None:
 def test_human_date() -> None:
     assert human_date(date(2026, 10, 27)) == "27 Okt 2026"
     assert human_date(datetime(2026, 10, 27, 20, 0, tzinfo=UTC)) == "28 Okt 2026"
+
+
+# --------------------------------------------------------------------------- WeekPeriod
+
+
+def test_week_from_date_key_and_labels() -> None:
+    from hb_core.time import WeekPeriod
+
+    # 2026-12-29 is a Tuesday in ISO week 53 of 2026 (2026 has 53 ISO weeks).
+    week = WeekPeriod.from_date(date(2026, 12, 29))
+    assert (week.year, week.week) == (2026, 53)
+    assert week.key == "2026-W53"
+    assert week.label == "Minggu 53, 2026"
+    assert week.first_day() == date(2026, 12, 28)
+    assert week.last_day() == date(2027, 1, 3)
+    assert week.short_label == "28 Des 2026 – 3 Jan 2027"
+
+
+def test_week_navigation_crosses_years() -> None:
+    from hb_core.time import WeekPeriod
+
+    first = WeekPeriod(2027, 1)
+    assert first.previous() == WeekPeriod(2026, 53)
+    assert WeekPeriod(2026, 53).next() == WeekPeriod(2027, 1)
+    assert WeekPeriod(2026, 1).shift(-1) == WeekPeriod(2025, 52)
+    assert WeekPeriod(2026, 10).shift(3) == WeekPeriod(2026, 13)
+
+
+def test_week_parse_and_invalid() -> None:
+    from hb_core.time import WeekPeriod
+
+    assert WeekPeriod.parse("2026-W52") == WeekPeriod(2026, 52)
+    assert WeekPeriod.parse("2026w05") == WeekPeriod(2026, 5)
+    assert WeekPeriod.parse(None).key == WeekPeriod.current().key
+    with pytest.raises(ValueError):
+        WeekPeriod.parse("2026-13")
+    with pytest.raises(ValueError):
+        WeekPeriod(2026, 54)
+
+
+def test_week_bounds_are_local_midnights_in_utc() -> None:
+    from hb_core.time import WeekPeriod
+
+    start, end = WeekPeriod(2026, 52).bounds_utc("Asia/Jakarta")
+    # Monday 21 Dec 2026 00:00 Jakarta (UTC+7) to Monday 28 Dec 00:00 Jakarta.
+    assert start == datetime(2026, 12, 20, 17, 0, tzinfo=UTC)
+    assert end == datetime(2026, 12, 27, 17, 0, tzinfo=UTC)
+    week = WeekPeriod(2026, 52)
+    assert week.contains(datetime(2026, 12, 21, 10, 0, tzinfo=UTC), "Asia/Jakarta")
+    assert not week.contains(
+        datetime(2026, 12, 27, 17, 0, tzinfo=UTC), "Asia/Jakarta"
+    )  # Monday 00:00

@@ -142,6 +142,103 @@ class MonthPeriod:
         return self.key
 
 
+@dataclass(frozen=True, slots=True, order=True)
+class WeekPeriod:
+    """An ISO week (Monday to Sunday), independent of timezone until it is resolved.
+
+    The same shape as :class:`MonthPeriod` (``bounds_utc`` and friends), so the ledger queries
+    that take a month accept a week without changes.
+    """
+
+    year: int  # ISO year — the week containing 1 January may belong to the previous one
+    week: int  # ISO week number, 1..53
+
+    def __post_init__(self) -> None:
+        if not 1900 <= self.year <= 2200:
+            raise ValueError(f"year out of range: {self.year}")
+        try:
+            date.fromisocalendar(self.year, self.week, 1)
+        except ValueError as exc:
+            raise ValueError(f"invalid ISO week: {self.year}-W{self.week}") from exc
+
+    @classmethod
+    def from_date(cls, value: date) -> WeekPeriod:
+        iso = value.isocalendar()
+        return cls(iso[0], iso[1])
+
+    @classmethod
+    def current(cls, tz_name: str = DEFAULT_TIMEZONE) -> WeekPeriod:
+        return cls.from_date(datetime.now(tz(tz_name)).date())
+
+    @classmethod
+    def parse(cls, text: str | None, *, tz_name: str = DEFAULT_TIMEZONE) -> WeekPeriod:
+        """Accept ``2026-W52``, ``2026W52`` or nothing (meaning "the current week")."""
+        if text is None or not text.strip():
+            return cls.current(tz_name)
+        match = re.match(r"^(\d{4})-?W(\d{1,2})$", text.strip(), re.IGNORECASE)
+        if match is None:
+            raise ValueError(f"expected YYYY-Www, got {text!r}")
+        return cls(int(match[1]), int(match[2]))
+
+    @property
+    def key(self) -> str:
+        """``2026-W52`` — the form stored in ``report_deliveries.period`` as ``week:2026-W52``."""
+        return f"{self.year:04d}-W{self.week:02d}"
+
+    @property
+    def label(self) -> str:
+        return f"Minggu {self.week}, {self.year}"
+
+    @property
+    def short_label(self) -> str:
+        first, last = self.first_day(), self.last_day()
+        if first.year != last.year:
+            return (
+                f"{first.day} {_MONTHS_ID[first.month - 1][:3]} {first.year} – "
+                f"{last.day} {_MONTHS_ID[last.month - 1][:3]} {last.year}"
+            )
+        if first.month == last.month:
+            span = f"{first.day}–{last.day} {_MONTHS_ID[last.month - 1][:3]}"
+        else:
+            span = (
+                f"{first.day} {_MONTHS_ID[first.month - 1][:3]} – "
+                f"{last.day} {_MONTHS_ID[last.month - 1][:3]}"
+            )
+        return f"{span} {self.year}"
+
+    def first_day(self) -> date:
+        return date.fromisocalendar(self.year, self.week, 1)
+
+    def last_day(self) -> date:
+        return self.first_day() + timedelta(days=6)
+
+    def next(self) -> WeekPeriod:
+        return WeekPeriod.from_date(self.last_day() + timedelta(days=1))
+
+    def previous(self) -> WeekPeriod:
+        return WeekPeriod.from_date(self.first_day() - timedelta(days=1))
+
+    def shift(self, weeks: int) -> WeekPeriod:
+        return WeekPeriod.from_date(self.first_day() + timedelta(weeks=weeks))
+
+    def start(self, tz_name: str = DEFAULT_TIMEZONE) -> datetime:
+        return datetime.combine(self.first_day(), time.min, tzinfo=tz(tz_name))
+
+    def end(self, tz_name: str = DEFAULT_TIMEZONE) -> datetime:
+        """Exclusive end: the Monday after this week."""
+        return datetime.combine(self.last_day() + timedelta(days=1), time.min, tzinfo=tz(tz_name))
+
+    def bounds_utc(self, tz_name: str = DEFAULT_TIMEZONE) -> tuple[datetime, datetime]:
+        return self.start(tz_name).astimezone(UTC), self.end(tz_name).astimezone(UTC)
+
+    def contains(self, moment: datetime, tz_name: str = DEFAULT_TIMEZONE) -> bool:
+        local = moment.astimezone(tz(tz_name))
+        return self.start(tz_name) <= local < self.end(tz_name)
+
+    def __str__(self) -> str:
+        return self.key
+
+
 def parse_day_month(
     text: str, *, now: datetime | None = None, tz_name: str = DEFAULT_TIMEZONE
 ) -> date:
