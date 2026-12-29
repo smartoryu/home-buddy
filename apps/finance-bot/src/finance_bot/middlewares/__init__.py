@@ -20,7 +20,17 @@ from aiogram import BaseMiddleware
 from aiogram.types import CallbackQuery, TelegramObject
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from hb_db.repositories.households import get_member_by_telegram_id
+from hb_db.models import Household
+from hb_db.repositories.households import get_by_group_chat, get_member_by_telegram_id
+
+#: Telegram chat types that are a group. Everything else is treated as a private chat.
+GROUP_CHAT_TYPES = frozenset({"group", "supergroup"})
+
+#: A group nobody has linked yet: commands explain what to do, everything else is silence.
+UNLINKED_GROUP_HINT = (
+    "Grup ini belum terhubung ke rumah mana pun.\n"
+    "Pemilik rumah bisa mengetik /hubungkan di sini untuk menghubungkannya."
+)
 
 #: Commands an unregistered user may run. Everything else requires a household.
 ONBOARDING_COMMANDS = frozenset({"start", "join", "help", "cancel"})
@@ -56,7 +66,19 @@ class DbSessionMiddleware(BaseMiddleware):
 
 
 class MemberMiddleware(BaseMiddleware):
-    """Attach ``user`` and ``household``; block unregistered users from the ledger."""
+    """Attach ``user`` and ``household``; block unregistered users from the ledger.
+
+    In a **group** the rules are stricter, because a group is shared with people the bot does not
+    know and every reply is public:
+
+    * the group must be linked to a household (``/hubungkan`` by its owner);
+    * the sender must belong to that household; non-members are ignored silently;
+    * in an unlinked group only ``/hubungkan`` passes through — other commands get one hint and
+      anything else is silence.
+
+    In a **private chat** the behaviour is unchanged: unregistered users get the onboarding hint
+    (and may run ``/start``, ``/join``, ``/help``, ``/cancel``).
+    """
 
     def __init__(self, *, allow_unregistered: frozenset[str] = ONBOARDING_COMMANDS) -> None:
         self.allow_unregistered = allow_unregistered
@@ -72,12 +94,15 @@ class MemberMiddleware(BaseMiddleware):
         if session is None or from_user is None:
             return await handler(event, data)
 
+        chat = _chat_of(event)
+        if getattr(chat, "type", None) in GROUP_CHAT_TYPES:
+            return await self._group(handler, event, data, session, from_user, chat)
+
+        data["is_group"] = False
         user = await get_member_by_telegram_id(session, from_user.id)
         data["user"] = user
         data["household"] = None
         if user is not None:
-            from hb_db.models import Household
-
             data["household"] = await session.get(Household, user.household_id)
             return await handler(event, data)
 
@@ -92,6 +117,39 @@ class MemberMiddleware(BaseMiddleware):
 
         await _reply(event, ONBOARDING_HINT)
         return None
+
+    async def _group(
+        self,
+        handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
+        event: TelegramObject,
+        data: dict[str, Any],
+        session: AsyncSession,
+        from_user: Any,
+        chat: Any,
+    ) -> Any:
+        data["is_group"] = True
+        data["household"] = None
+        user = await get_member_by_telegram_id(session, from_user.id)
+        data["user"] = user
+
+        household = await get_by_group_chat(session, chat.id)
+        if household is None:
+            # Unlinked group: only /hubungkan is worth passing on (the owner links it there).
+            if isinstance(event, CallbackQuery):
+                return None
+            if _command_of(event) == "hubungkan":
+                return await handler(event, data)
+            if _command_of(event) is not None:
+                await _reply(event, UNLINKED_GROUP_HINT)
+            return None
+
+        if user is None or user.household_id != household.id:
+            # A member of another household, or a stranger: silence. They are not in this ledger.
+            data["user"] = None
+            return None
+
+        data["household"] = household
+        return await handler(event, data)
 
 
 class RateLimitMiddleware(BaseMiddleware):
@@ -157,6 +215,14 @@ class AttemptLimiter:
     def _trim(self, moment: float) -> None:
         while self._global and moment - self._global[0] > self.window:
             self._global.popleft()
+
+
+def _chat_of(event: TelegramObject) -> Any | None:
+    """The chat an update came from: a message's chat, or the message behind a button press."""
+    if hasattr(event, "chat"):
+        return getattr(event, "chat", None)
+    message = getattr(event, "message", None)
+    return getattr(message, "chat", None)
 
 
 def _command_of(event: TelegramObject) -> str | None:

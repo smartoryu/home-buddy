@@ -6,7 +6,7 @@ from aiogram import F, Router
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from finance_bot.config import Settings
@@ -31,6 +31,44 @@ class Setup(StatesGroup):
     waiting_name = State()
 
 
+def _is_group(message: Message) -> bool:
+    return getattr(message.chat, "type", "private") in {"group", "supergroup"}
+
+
+async def _private_chat_button(bot_instance: object | None) -> InlineKeyboardMarkup | None:
+    """A one-tap button that opens a private chat with the bot (only known from its username)."""
+    me = getattr(bot_instance, "me", None)
+    if me is None:
+        return None
+    try:
+        username = getattr(await me(), "username", None)
+    except Exception:  # pragma: no cover - Telegram unreachable; the text still says what to do
+        return None
+    if not username:
+        return None
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="💬 Chat pribadi dengan bot", url=f"https://t.me/{username}"
+                )
+            ]
+        ]
+    )
+
+
+PRIVATE_ONLY_TEXT = (
+    "Ini hanya bisa dilakukan di <b>chat pribadi</b> dengan bot, bukan di grup 🙂\n\n"
+    "Buka chat pribadi dulu, lalu kirim perintahnya di sana."
+)
+
+
+async def _answer_private_only(
+    message: Message, bot_instance: object | None, text: str = PRIVATE_ONLY_TEXT
+) -> None:
+    await message.answer(text, reply_markup=await _private_chat_button(bot_instance))
+
+
 @router.message(CommandStart())
 async def start(
     message: Message,
@@ -38,7 +76,17 @@ async def start(
     session: AsyncSession,
     user: User | None,
     household: Household | None,
+    bot_instance: object | None = None,
 ) -> None:
+    if _is_group(message):
+        # Household setup is a private thing: in a group /start only points at the private chat.
+        await state.clear()
+        await _answer_private_only(
+            message,
+            bot_instance,
+            "Halo! Untuk membuat atau membuka rumah, chat aku <b>pribadi</b> ya 👇",
+        )
+        return
     if user is not None and household is not None:
         await state.clear()
         await message.answer(
@@ -63,7 +111,12 @@ async def create_household(
     session: AsyncSession,
     user: User | None,
     settings: Settings,
+    bot_instance: object | None = None,
 ) -> None:
+    if _is_group(message):
+        await state.clear()
+        await _answer_private_only(message, bot_instance)
+        return
     if user is not None:
         # Already registered (e.g. pressed /start twice) — do not create a second household.
         await state.clear()
@@ -121,7 +174,11 @@ async def invite(
     session: AsyncSession,
     user: User | None,
     household: Household | None,
+    bot_instance: object | None = None,
 ) -> None:
+    if _is_group(message):
+        await _answer_private_only(message, bot_instance)
+        return
     if user is None or household is None:
         await message.answer("Buat rumah dulu dengan /start.")
         return
@@ -147,7 +204,11 @@ async def join(
     session: AsyncSession,
     user: User | None,
     limiter: AttemptLimiter,
+    bot_instance: object | None = None,
 ) -> None:
+    if _is_group(message):
+        await _answer_private_only(message, bot_instance)
+        return
     assert message.from_user is not None
     if not limiter.allow(message.from_user.id):
         await message.answer(
@@ -246,6 +307,79 @@ async def leave_confirmed(
             "Kamu sudah keluar. Kalau berubah pikiran, buat rumah baru dengan /start "
             "atau gabung lagi dengan /join &lt;kode&gt;."
         )
+
+
+@router.message(Command("hubungkan"))
+async def link_group(
+    message: Message,
+    session: AsyncSession,
+    user: User | None,
+    household: Household | None,
+) -> None:
+    """Link this group to the sender's household. Owner only; run inside the group."""
+    if not _is_group(message):
+        await message.answer(
+            "Kirim /hubungkan di dalam <b>grup keluarga</b> yang ingin dihubungkan ke rumahmu."
+        )
+        return
+    if user is None:
+        await message.answer(
+            "Kamu belum terdaftar di rumah mana pun.\n"
+            "Buat rumah dulu dengan /start di chat pribadi dengan bot, lalu kirim /hubungkan lagi."
+        )
+        return
+    if household is None:
+        # An unlinked group: the middleware could not attach one, so load the sender's own.
+        household = await session.get(Household, user.household_id)
+    if household is None:  # pragma: no cover - a member always has a household
+        await message.answer("Kamu belum punya rumah. Ketik /start di chat pribadi.")
+        return
+    if str(user.role) != "owner":
+        await message.answer("Hanya pemilik rumah yang bisa menghubungkan grup.")
+        return
+
+    already = await households_repo.get_by_group_chat(session, message.chat.id)
+    if already is not None and already.id == household.id:
+        await message.answer(f"Grup ini sudah terhubung ke <b>{household.name}</b> ✅")
+        return
+    try:
+        await households_repo.link_group(session, household, message.chat.id)
+    except households_repo.GroupLinkError as exc:
+        await message.answer(f"⚠️ {exc}")
+        return
+
+    await message.answer(
+        f"Grup ini sekarang terhubung ke <b>{household.name}</b> ✅\n\n"
+        "Laporan bulanan, pengingat tagihan, ringkasan mingguan dan pengingat harian akan dikirim "
+        "ke grup ini.\n\n"
+        "Di grup, catat pengeluaran dengan awalan <code>catat</code>, contoh: "
+        "<code>catat makan siang 45rb</code>."
+    )
+
+
+@router.message(Command("lepas"))
+async def unlink_group(
+    message: Message,
+    session: AsyncSession,
+    user: User | None,
+    household: Household | None,
+) -> None:
+    """Unlink this group (owner only). Reports go back to the owner's private chat."""
+    if not _is_group(message):
+        await message.answer("Kirim /lepas di dalam grup yang ingin dilepas.")
+        return
+    if user is None or household is None:
+        await message.answer("Grup ini belum terhubung ke rumah mana pun.")
+        return
+    if str(user.role) != "owner":
+        await message.answer("Hanya pemilik rumah yang bisa melepas grup.")
+        return
+    name = household.name
+    await households_repo.unlink_group(session, household)
+    await message.answer(
+        f"Grup ini sudah dilepas dari <b>{name}</b>.\n"
+        "Laporan dan pengingat kembali dikirim ke chat pribadi pemilik."
+    )
 
 
 @router.message(Command("cancel"))

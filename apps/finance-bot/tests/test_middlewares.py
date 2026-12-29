@@ -20,12 +20,26 @@ JAKARTA = ZoneInfo("Asia/Jakarta")
 
 
 class FakeMessage:
-    def __init__(self, text: str, user_id: int) -> None:
+    def __init__(
+        self, text: str, user_id: int, *, chat_type: str = "private", chat_id: int = 1
+    ) -> None:
         self.text = text
         self.from_user = SimpleNamespace(id=user_id, first_name="Ayu", username="ayu")
+        self.chat = SimpleNamespace(id=chat_id, type=chat_type)
         self.answers: list[str] = []
 
     async def answer(self, text: str, **_: Any) -> None:
+        self.answers.append(text)
+
+
+class FakeCallback:
+    def __init__(self, data: str, user_id: int, *, chat_type: str, chat_id: int) -> None:
+        self.data = data
+        self.from_user = SimpleNamespace(id=user_id, first_name="Ayu", username="ayu")
+        self.message = SimpleNamespace(chat=SimpleNamespace(id=chat_id, type=chat_type))
+        self.answers: list[str] = []
+
+    async def answer(self, text: str = "", **_: Any) -> None:
         self.answers.append(text)
 
 
@@ -122,3 +136,128 @@ def test_attempt_limiter_separate_users_do_not_share_the_per_user_bucket() -> No
     assert limiter.allow(10, now=0)
     assert not limiter.allow(10, now=0)
     assert limiter.allow(11, now=0)
+
+
+# --------------------------------------------------------------------------- groups
+
+
+async def test_a_non_member_in_a_group_is_ignored_silently(session: AsyncSession) -> None:
+    event = FakeMessage("halo semua", user_id=999, chat_type="group", chat_id=-1001)
+    called, _ = await _run(MemberMiddleware(), event, {"session": session})
+
+    assert not called and event.answers == []
+
+
+async def test_an_unlinked_group_is_silent_for_plain_text(
+    session: AsyncSession, household: Any
+) -> None:
+    event = FakeMessage("catat makan 45rb", user_id=555000111, chat_type="group", chat_id=-1002)
+    called, _ = await _run(MemberMiddleware(), event, {"session": session})
+
+    assert not called and event.answers == []
+
+
+async def test_an_unlinked_group_answers_other_commands_with_the_hint(
+    session: AsyncSession,
+) -> None:
+    from finance_bot.middlewares import UNLINKED_GROUP_HINT
+
+    event = FakeMessage("/help", user_id=999, chat_type="supergroup", chat_id=-1003)
+    called, _ = await _run(MemberMiddleware(), event, {"session": session})
+
+    assert not called and event.answers == [UNLINKED_GROUP_HINT]
+
+
+async def test_an_unlinked_group_lets_hubungkan_through(session: AsyncSession) -> None:
+    _household, owner = await bootstrap_household(
+        session, telegram_id=5151, display_name="Ayu", household_name="Rumah Ayu"
+    )
+    event = FakeMessage("/hubungkan", user_id=5151, chat_type="group", chat_id=-1004)
+    called, data = await _run(MemberMiddleware(), event, {"session": session})
+
+    assert called
+    assert data["is_group"] is True
+    assert data["user"] is not None and data["user"].id == owner.id
+    assert data["household"] is None  # not linked yet: the handler links it
+
+
+async def test_a_member_of_the_linked_household_passes_in_the_group(
+    session: AsyncSession,
+) -> None:
+    from hb_db.repositories import households as repo
+
+    household, owner = await bootstrap_household(
+        session, telegram_id=6161, display_name="Ayu", household_name="Rumah Ayu"
+    )
+    await repo.link_group(session, household, -1005)
+
+    event = FakeMessage("catat makan 45rb", user_id=6161, chat_type="group", chat_id=-1005)
+    called, data = await _run(MemberMiddleware(), event, {"session": session})
+
+    assert called
+    assert data["user"] is not None and data["user"].id == owner.id
+    assert data["household"] is not None and data["household"].id == household.id
+    assert event.answers == []
+
+
+async def test_a_member_of_another_household_is_ignored_in_the_linked_group(
+    session: AsyncSession,
+) -> None:
+    from hb_db.repositories import households as repo
+
+    household, _ = await bootstrap_household(
+        session, telegram_id=7171, display_name="Ayu", household_name="Rumah Ayu"
+    )
+    await bootstrap_household(
+        session, telegram_id=7272, display_name="Budi", household_name="Rumah Budi"
+    )
+    await repo.link_group(session, household, -1006)
+
+    event = FakeMessage("catat makan 45rb", user_id=7272, chat_type="group", chat_id=-1006)
+    called, data = await _run(MemberMiddleware(), event, {"session": session})
+
+    assert not called and event.answers == []
+    assert data["household"] is None
+
+
+async def test_a_stranger_in_a_linked_group_is_ignored_silently(session: AsyncSession) -> None:
+    from hb_db.repositories import households as repo
+
+    household, _ = await bootstrap_household(
+        session, telegram_id=8181, display_name="Ayu", household_name="Rumah Ayu"
+    )
+    await repo.link_group(session, household, -1007)
+
+    event = FakeMessage("/start", user_id=999, chat_type="group", chat_id=-1007)
+    called, _ = await _run(MemberMiddleware(), event, {"session": session})
+
+    assert not called and event.answers == []
+
+
+async def test_a_callback_from_a_non_member_in_a_group_is_ignored(
+    session: AsyncSession,
+) -> None:
+    from hb_db.repositories import households as repo
+
+    household, _ = await bootstrap_household(
+        session, telegram_id=9191, display_name="Ayu", household_name="Rumah Ayu"
+    )
+    await repo.link_group(session, household, -1008)
+
+    stranger = FakeCallback("d:save:abc", 999, chat_type="group", chat_id=-1008)
+    called, _ = await _run(MemberMiddleware(), stranger, {"session": session})
+    assert not called and stranger.answers == []
+
+    unlinked = FakeCallback("d:save:abc", 9191, chat_type="group", chat_id=-1009)
+    called, _ = await _run(MemberMiddleware(), unlinked, {"session": session})
+    assert not called and unlinked.answers == []
+
+    member = FakeCallback("report:now", 9191, chat_type="group", chat_id=-1008)
+    called, data = await _run(MemberMiddleware(), member, {"session": session})
+    assert called and data["household"] is not None
+
+
+async def test_a_private_chat_still_sets_not_group(session: AsyncSession) -> None:
+    event = FakeMessage("makan 45rb", user_id=999)
+    called, data = await _run(MemberMiddleware(), event, {"session": session})
+    assert not called and data["is_group"] is False
