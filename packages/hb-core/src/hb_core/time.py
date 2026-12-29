@@ -11,6 +11,7 @@ import calendar
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
+from typing import Protocol
 from zoneinfo import ZoneInfo
 
 DEFAULT_TIMEZONE = "Asia/Jakarta"
@@ -237,6 +238,18 @@ class WeekPeriod:
 
     def __str__(self) -> str:
         return self.key
+
+
+class PeriodLike(Protocol):
+    """What every reporting window has in common — a :class:`MonthPeriod`, a :class:`WeekPeriod`.
+
+    The ledger aggregations ask only for the key (for storage) and the UTC bounds.
+    """
+
+    @property
+    def key(self) -> str: ...
+
+    def bounds_utc(self, tz_name: str = DEFAULT_TIMEZONE) -> tuple[datetime, datetime]: ...
 
 
 def parse_day_month(

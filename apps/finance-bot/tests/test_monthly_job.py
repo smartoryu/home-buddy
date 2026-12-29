@@ -437,3 +437,53 @@ async def test_a_bill_due_on_the_first_is_reminded_on_the_last_day_of_the_month_
         bot, job_env, settings(), now=datetime(2026, 12, 31, 8, 0, tzinfo=JAKARTA)
     )
     assert sent == 1 and "besok" in bot.messages[0][1] and "1 Jan 2027" in bot.messages[0][1]
+
+
+# --------------------------------------------------------------------------- weekly summary
+
+
+MONDAY = datetime(2026, 12, 28, 8, 0, tzinfo=JAKARTA)  # ISO week 53; last week is W52
+TUESDAY = datetime(2026, 12, 29, 8, 0, tzinfo=JAKARTA)
+WEDNESDAY = datetime(2026, 12, 30, 8, 0, tzinfo=JAKARTA)
+
+
+async def test_the_weekly_summary_goes_out_on_monday_once(
+    job_env: async_sessionmaker[AsyncSession],
+) -> None:
+    from finance_bot.jobs import weekly as weekly_jobs
+
+    household, _owner = await seed_household(job_env)
+    await _link_group(job_env, household, -1008888)
+    bot = FakeBot()
+
+    assert await weekly_jobs.run_weekly(bot, job_env, settings(), now=MONDAY) == 1
+    assert len(bot.messages) == 1
+    chat_id, text = bot.messages[0]
+    assert chat_id == -1008888
+    assert "Ringkasan minggu lalu" in text and "Minggu 52, 2026" in text
+
+    assert await weekly_jobs.run_weekly(bot, job_env, settings(), now=MONDAY) == 0
+    assert len(bot.messages) == 1
+
+
+async def test_the_weekly_summary_catches_up_on_tuesday_and_is_silent_on_wednesday(
+    job_env: async_sessionmaker[AsyncSession],
+) -> None:
+    from finance_bot.jobs import weekly as weekly_jobs
+
+    _household, owner = await seed_household(job_env)
+    bot = FakeBot()
+
+    assert await weekly_jobs.run_weekly(bot, job_env, settings(), now=WEDNESDAY) == 0
+    assert bot.messages == []
+
+    assert await weekly_jobs.run_weekly(bot, job_env, settings(), now=TUESDAY) == 1
+    assert bot.messages[0][0] == owner.telegram_id  # no group linked: the owner privately
+    assert "Minggu 52, 2026" in bot.messages[0][1]  # still last week, not the current one
+
+
+def test_the_scheduler_registers_the_weekly_summary() -> None:
+    scheduler = monthly.build_scheduler(FakeBot(), None, settings())  # type: ignore[arg-type]
+    job = scheduler.get_job("weekly-summary")
+    assert job is not None
+    assert str(job.trigger) == "cron[day_of_week='0', hour='8', minute='0']"

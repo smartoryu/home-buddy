@@ -51,6 +51,7 @@ from hb_core.money import (
 from hb_core.time import (
     DEFAULT_TIMEZONE,
     MonthPeriod,
+    PeriodLike,
     WeekPeriod,
     human_date,
     parse_datetime,
@@ -84,6 +85,7 @@ __all__ = [
     "ExtractedTransaction",
     "MemberRole",
     "MonthPeriod",
+    "PeriodLike",
     "ShoppingSessionStatus",
     "TransactionSource",
     "TransactionStatus",

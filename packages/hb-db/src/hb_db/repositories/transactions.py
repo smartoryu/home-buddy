@@ -13,6 +13,7 @@ from hb_core import (
     CategoryKind,
     ExtractedItem,
     MonthPeriod,
+    PeriodLike,
     TransactionSource,
     TransactionStatus,
     format_amount,
@@ -328,7 +329,7 @@ async def views_recent(
 async def category_totals(
     session: AsyncSession,
     household_id: UUID,
-    period: MonthPeriod,
+    period: PeriodLike,
     *,
     kind: CategoryKind = CategoryKind.EXPENSE,
     tz_name: str = "Asia/Jakarta",
@@ -370,7 +371,7 @@ async def category_totals(
 async def member_totals(
     session: AsyncSession,
     household_id: UUID,
-    period: MonthPeriod,
+    period: PeriodLike,
     *,
     kind: CategoryKind = CategoryKind.EXPENSE,
     tz_name: str = "Asia/Jakarta",
@@ -407,7 +408,7 @@ async def member_totals(
 async def merchant_totals(
     session: AsyncSession,
     household_id: UUID,
-    period: MonthPeriod,
+    period: PeriodLike,
     *,
     kind: CategoryKind = CategoryKind.EXPENSE,
     limit: int = 5,
@@ -438,7 +439,7 @@ async def merchant_totals(
 async def summary(
     session: AsyncSession,
     household_id: UUID,
-    period: MonthPeriod,
+    period: PeriodLike,
     *,
     tz_name: str = "Asia/Jakarta",
 ) -> MonthSummary:
