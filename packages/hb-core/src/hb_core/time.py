@@ -240,6 +240,79 @@ class WeekPeriod:
         return self.key
 
 
+@dataclass(frozen=True, slots=True, order=True)
+class YearPeriod:
+    """A calendar year, independent of timezone until it is resolved."""
+
+    year: int
+
+    def __post_init__(self) -> None:
+        if not 1900 <= self.year <= 2200:
+            raise ValueError(f"year out of range: {self.year}")
+
+    @classmethod
+    def from_date(cls, value: date) -> YearPeriod:
+        return cls(value.year)
+
+    @classmethod
+    def current(cls, tz_name: str = DEFAULT_TIMEZONE) -> YearPeriod:
+        return cls.from_date(datetime.now(tz(tz_name)).date())
+
+    @classmethod
+    def parse(cls, text: str | None, *, tz_name: str = DEFAULT_TIMEZONE) -> YearPeriod:
+        """Accept ``2026`` or nothing (meaning "the current year")."""
+        if text is None or not text.strip():
+            return cls.current(tz_name)
+        raw = text.strip()
+        if not re.fullmatch(r"\d{4}", raw):
+            raise ValueError(f"expected YYYY, got {text!r}")
+        return cls(int(raw))
+
+    @property
+    def key(self) -> str:
+        """``2026`` — used as ``year:2026`` in report_deliveries."""
+        return f"{self.year:04d}"
+
+    @property
+    def label(self) -> str:
+        return f"Tahun {self.year}"
+
+    @property
+    def short_label(self) -> str:
+        return str(self.year)
+
+    def first_day(self) -> date:
+        return date(self.year, 1, 1)
+
+    def last_day(self) -> date:
+        return date(self.year, 12, 31)
+
+    def next(self) -> YearPeriod:
+        return YearPeriod(self.year + 1)
+
+    def previous(self) -> YearPeriod:
+        return YearPeriod(self.year - 1)
+
+    def start(self, tz_name: str = DEFAULT_TIMEZONE) -> datetime:
+        return datetime.combine(self.first_day(), time.min, tzinfo=tz(tz_name))
+
+    def end(self, tz_name: str = DEFAULT_TIMEZONE) -> datetime:
+        return datetime.combine(self.next().first_day(), time.min, tzinfo=tz(tz_name))
+
+    def bounds_utc(self, tz_name: str = DEFAULT_TIMEZONE) -> tuple[datetime, datetime]:
+        return self.start(tz_name).astimezone(UTC), self.end(tz_name).astimezone(UTC)
+
+    def contains(self, moment: datetime, tz_name: str = DEFAULT_TIMEZONE) -> bool:
+        local = moment.astimezone(tz(tz_name))
+        return self.start(tz_name) <= local < self.end(tz_name)
+
+    def months(self) -> list[MonthPeriod]:
+        return [MonthPeriod(self.year, month) for month in range(1, 13)]
+
+    def __str__(self) -> str:
+        return self.key
+
+
 class PeriodLike(Protocol):
     """What every reporting window has in common — a :class:`MonthPeriod`, a :class:`WeekPeriod`.
 

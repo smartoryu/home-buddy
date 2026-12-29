@@ -687,6 +687,27 @@ async def search_transactions(
     return list(rows.scalars()), int(total_minor or 0), int(count or 0)
 
 
+async def largest_expense(
+    session: AsyncSession, household_id: UUID, *, start: datetime, end: datetime
+) -> Transaction | None:
+    """The single biggest confirmed expense in a window (the year-in-review's biggest entry)."""
+    result = await session.execute(
+        select(Transaction)
+        .join(Category, Category.id == Transaction.category_id)
+        .where(
+            Transaction.household_id == household_id,
+            Transaction.status == TransactionStatus.CONFIRMED,
+            Category.kind == CategoryKind.EXPENSE,
+            Transaction.occurred_at >= start,
+            Transaction.occurred_at < end,
+        )
+        .order_by(Transaction.amount_minor.desc(), Transaction.occurred_at.desc())
+        .limit(1)
+    )
+    found: Transaction | None = result.scalars().first()
+    return found
+
+
 async def count_recorded_between(
     session: AsyncSession,
     household_id: UUID,

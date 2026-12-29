@@ -157,6 +157,8 @@ def build_scheduler(
     from finance_bot.jobs.bills import REMINDER_HOUR, run_bill_reminders
     from finance_bot.jobs.nudge import NUDGE_HOUR, run_nudges
     from finance_bot.jobs.weekly import WEEKLY_HOUR, WEEKLY_WEEKDAY, run_weekly
+    from finance_bot.jobs.yearly import CATCH_UP_DAYS as YEAR_CATCH_UP
+    from finance_bot.jobs.yearly import YEARLY_HOUR, run_yearly
 
     scheduler.add_job(
         run_bill_reminders,
@@ -197,5 +199,20 @@ def build_scheduler(
         coalesce=True,
         max_instances=1,
         misfire_grace_time=3600,
+    )
+    scheduler.add_job(
+        run_yearly,
+        trigger="cron",
+        month=1,
+        day=1,
+        hour=YEARLY_HOUR,
+        minute=0,
+        args=[bot, session_factory, settings],
+        kwargs={"now": None},
+        id="yearly-review",
+        replace_existing=True,
+        coalesce=True,
+        max_instances=1,
+        misfire_grace_time=YEAR_CATCH_UP * 24 * 3600,
     )
     return scheduler

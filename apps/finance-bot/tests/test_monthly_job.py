@@ -581,3 +581,67 @@ async def test_the_nudge_switch_off_silences_it_and_unlinked_goes_privately(
     later = datetime(2026, 12, 30, 20, 0, tzinfo=JAKARTA)
     assert await nudge.run_nudges(bot, job_env, settings(), now=later) == 0
     assert len(bot.messages) == 1
+
+
+# --------------------------------------------------------------------------- year in review
+
+
+NEW_YEAR = datetime(2027, 1, 1, 9, 0, tzinfo=JAKARTA)
+
+
+def test_the_scheduler_registers_the_yearly_review() -> None:
+    scheduler = monthly.build_scheduler(FakeBot(), None, settings())  # type: ignore[arg-type]
+    job = scheduler.get_job("yearly-review")
+    assert job is not None
+    assert str(job.trigger) == "cron[month='1', day='1', hour='9', minute='0']"
+
+
+async def test_the_yearly_review_goes_out_on_new_years_day_once(
+    job_env: async_sessionmaker[AsyncSession],
+) -> None:
+    from finance_bot.jobs import yearly as yearly_jobs
+
+    household, _owner = await seed_household(job_env)
+    await _link_group(job_env, household, -1009999)
+    bot = FakeBot()
+
+    assert await yearly_jobs.run_yearly(bot, job_env, settings(), now=NEW_YEAR) == 1
+    assert len(bot.messages) == 1
+    chat_id, text = bot.messages[0]
+    assert chat_id == -1009999
+    assert "Rekap tahunan 2026" in text
+
+    assert await yearly_jobs.run_yearly(bot, job_env, settings(), now=NEW_YEAR) == 0
+    assert len(bot.messages) == 1
+
+
+async def test_the_yearly_review_catches_up_in_the_first_week_only(
+    job_env: async_sessionmaker[AsyncSession],
+) -> None:
+    from finance_bot.jobs import yearly as yearly_jobs
+
+    _household, owner = await seed_household(job_env)
+    bot = FakeBot()
+
+    assert (
+        await yearly_jobs.run_yearly(
+            bot, job_env, settings(), now=datetime(2027, 1, 8, 9, 0, tzinfo=JAKARTA)
+        )
+        == 0
+    )
+    assert (
+        await yearly_jobs.run_yearly(
+            bot, job_env, settings(), now=datetime(2027, 7, 1, 9, 0, tzinfo=JAKARTA)
+        )
+        == 0
+    )
+    assert bot.messages == []
+
+    assert (
+        await yearly_jobs.run_yearly(
+            bot, job_env, settings(), now=datetime(2027, 1, 7, 9, 0, tzinfo=JAKARTA)
+        )
+        == 1
+    )
+    assert bot.messages[0][0] == owner.telegram_id  # unlinked: the owner privately
+    assert "Rekap tahunan 2026" in bot.messages[0][1]

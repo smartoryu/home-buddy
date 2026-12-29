@@ -155,3 +155,31 @@ def test_month_reference_accepts_numbers_and_indonesian_names() -> None:
     )
     assert parse_month_reference("bensin") is None
     assert parse_month_reference("") is None
+
+
+# --------------------------------------------------------------------------- YearPeriod
+
+
+def test_year_period_basics() -> None:
+    from hb_core.time import YearPeriod
+
+    year = YearPeriod.parse("2026")
+    assert year.year == 2026 and year.key == "2026" and year.label == "Tahun 2026"
+    assert year.short_label == "2026"
+    assert year.first_day() == date(2026, 1, 1) and year.last_day() == date(2026, 12, 31)
+    assert year.previous() == YearPeriod(2025) and year.next() == YearPeriod(2027)
+    assert len(year.months()) == 12 and year.months()[0] == MonthPeriod(2026, 1)
+    assert YearPeriod.parse(None).year == YearPeriod.current().year
+    with pytest.raises(ValueError):
+        YearPeriod.parse("26")
+    with pytest.raises(ValueError):
+        YearPeriod.parse("abcd")
+
+
+def test_year_bounds_are_local_new_year_midnights_in_utc() -> None:
+    from hb_core.time import YearPeriod
+
+    start, end = YearPeriod(2026).bounds_utc("Asia/Jakarta")
+    assert start == datetime(2025, 12, 31, 17, 0, tzinfo=UTC)
+    assert end == datetime(2026, 12, 31, 17, 0, tzinfo=UTC)
+    assert YearPeriod(2026).contains(datetime(2026, 6, 1, tzinfo=UTC), "Asia/Jakarta")
