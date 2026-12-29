@@ -73,7 +73,7 @@ the private chat. An unlinked group only passes `/hubungkan`; other commands get
 
 | When | What | Where |
 | --- | --- | --- |
-| 02:30 (on the phone host) | encrypted backup to Telegram — see `infra/android/` | owner's chat with the bot |
+| 02:30 every 14 days (on the phone host; cron ticks daily and skips until due) | encrypted backup to Telegram — see `infra/android/` | owner's chat with the bot |
 | 1st, 09:00 | monthly report + CSV | linked group, else owner |
 | daily, 08:00 | bill reminder H-1 and on the due date, until paid | linked group, else owner |
 | Monday, 08:00 (catch-up Tuesday) | weekly summary: change vs last week, top 3 categories, per member, budgets ≥80%, and **⚠️ Lonjakan** when a category is ≥2× its four-week average and ≥Rp 100.000 more (max 3) | linked group, else owner |

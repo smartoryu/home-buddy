@@ -544,3 +544,52 @@ def test_showing_and_removing_the_key(phone: Phone) -> None:
     assert phone.run("set-backup-key.sh", "--remove").returncode == 0
     assert _recipient(phone) == ""
     assert "Telegram backups are off" in phone.run("set-backup-key.sh").stdout
+
+
+# --- bi-weekly schedule: the cron runs daily, the gate decides --------------------------------
+
+
+def _last_success_hours_ago(phone: Phone, hours: float) -> None:
+    import time
+
+    state = phone.root / "state"
+    state.mkdir(exist_ok=True)
+    (state / "last-backup").write_text(str(int(time.time() - hours * 3600)))
+
+
+def test_a_scheduled_run_with_no_success_yet_does_a_backup(phone: Phone) -> None:
+    result = phone.backup("--scheduled")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert len(phone.documents) == 1 and phone.last_backup().exists()
+
+
+def test_a_scheduled_run_skips_until_14_days_have_passed(phone: Phone) -> None:
+    _last_success_hours_ago(phone, 24 * 13 + 23)  # not yet 14 days
+    skipped = phone.backup("--scheduled")
+
+    assert skipped.returncode == 0
+    assert "not due yet" in skipped.stdout
+    assert phone.documents == [] and "pg_dump" not in phone.log_lines()
+
+    _last_success_hours_ago(phone, 24 * 14 + 1)  # due again
+    due = phone.backup("--scheduled")
+    assert due.returncode == 0 and len(phone.documents) == 1
+
+
+def test_a_manual_run_always_goes_even_after_a_recent_backup(phone: Phone) -> None:
+    _last_success_hours_ago(phone, 1)
+    result = phone.backup()
+    assert result.returncode == 0 and len(phone.documents) == 1
+
+
+def test_the_interval_is_configurable(phone: Phone) -> None:
+    _last_success_hours_ago(phone, 8 * 24)
+    assert phone.backup("--scheduled").returncode == 0
+    assert phone.documents == []  # default 14 days: not due after 8
+
+    forced = phone.backup("--scheduled", BACKUP_MIN_INTERVAL_HOURS="168")  # weekly
+    assert forced.returncode == 0 and len(phone.documents) == 1
+
+
+def test_an_unknown_option_is_a_usage_error(phone: Phone) -> None:
+    assert phone.backup("--nonsense").returncode == 2

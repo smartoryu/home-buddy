@@ -119,7 +119,7 @@ if [ -n "${BACKUP_AGE_RECIPIENT:-}${RESTIC_REPOSITORY:-}" ]; then
         add "📦 Backups ($where): set up, none has run yet (the first is at 02:30)"
     else
         since=$(($(date +%s) - last_backup))
-        if [ "$since" -ge $((${BACKUP_MAX_AGE_HOURS:-36} * 3600)) ]; then
+        if [ "$since" -ge $((${BACKUP_MAX_AGE_HOURS:-360} * 3600)) ]; then
             add "⚠️ Backups ($where): last OK $(fmt_dur "$since") ago, OVERDUE"
         else
             add "📦 Backups ($where): last OK $(fmt_dur "$since") ago"

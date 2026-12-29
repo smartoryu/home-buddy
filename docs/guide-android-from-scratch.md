@@ -649,7 +649,7 @@ supervisor is called **runit**; each program it looks after is a **service**. It
 - a **watchdog**: every 2 minutes it asks the bot "are you alive?" (a **health check**), restarts
   it after 3 misses, and **messages you on Telegram** about real problems (Part 13);
 - a **daily summary** message at 08:00;
-- a **scheduled backup** at 02:30 every night (set up properly in Part 13);
+- a **scheduled backup** at 02:30, every 14 days (set up properly in Part 13);
 - a **start-up hook** so everything returns after a reboot.
 
 ```bash
@@ -878,7 +878,9 @@ rm ~/.cache/home-buddy/maintenance         # back to normal
 (The daily summary tells you if you forgot to turn it off.)
 
 **Change the limits** in `~/.config/home-buddy/android.env`: `MAX_TEMP_C` (45), `MIN_FREE_MB`
-(2048), `FAIL_THRESHOLD` (3 checks, 2 minutes apart), `REMIND_HOURS` (6).
+(2048), `FAIL_THRESHOLD` (3 checks, 2 minutes apart), `REMIND_HOURS` (6),
+`BACKUP_MIN_INTERVAL_HOURS` (336 = 14 days between scheduled backups) and `BACKUP_MAX_AGE_HOURS`
+(360 = warn after 15 days without one).
 
 **For the battery and temperature alerts**, the **Termux:API** app from Part 4 must be installed
 and opened once. Without it, those two alerts are silently skipped; everything else still works.
@@ -888,12 +890,15 @@ Telegram, install the free **ntfy** app (<https://ntfy.sh>), subscribe to a **lo
 name** that nobody could guess (anyone who knows the name can read your alerts), and put the same
 name in `android.env` as `NTFY_TOPIC=your-long-random-name`.
 
-### 13.2 Backups — an encrypted copy in your Telegram chat every night
+### 13.2 Backups — an encrypted copy in your Telegram chat every two weeks
 
-**What it does.** Every night at 02:30 the phone copies the database, **locks the copy with a
+**What it does.** Every 14 days at 02:30 the phone copies the database, **locks the copy with a
 code only you hold**, and sends the locked file to you in Telegram as a document, silently. If the
 phone is lost or breaks, the latest file is in your chat, and your expenses can be restored from it.
-Telegram keeps the files, and a day's file is tiny (about 40 KB today).
+Telegram keeps the files, and a file is tiny (about 40 KB today). The phone actually checks every
+night at 02:30 and only makes a backup when 14 days have passed since the last one, so a night the
+phone was off is caught up the next night. Want one right now? Run `hb-backup` yourself — a manual
+run always goes.
 
 **Why locked?** The file holds your family's finances, and a chat is not a vault. It is locked with
 a tool called **age**, using a **pair of keys**:
@@ -921,7 +926,7 @@ hb-set-backup-key age1...your-public-key...
 ```
 It refuses a private key if you paste one by mistake (the one starting `AGE-SECRET-KEY`).
 
-**Step 3 — try it now instead of waiting until 02:30:**
+**Step 3 — try it now instead of waiting for the next scheduled one:**
 ```bash
 hb-backup
 ```
@@ -942,7 +947,8 @@ that differ are normal if you recorded something after the backup was taken. The
 unlocked copy: `rm homebuddy.dump` on the computer, and `rm ~/homebuddy.dump` on the phone.
 
 **If a backup fails or stops arriving**, you get a 🔴 message. The phone also warns you if no backup has
-succeeded for 36 hours, which catches the case where the job never ran at all.
+succeeded for 15 days — the bi-weekly interval plus a day of grace — which catches the case where
+the job never ran at all. A manual `hb-backup` runs immediately whenever you want one.
 
 **A second copy, somewhere else (optional).** For two independent copies you can *also* use a
 storage service such as Backblaze B2 or Cloudflare R2 (both have free tiers) through a tool called
@@ -1105,7 +1111,7 @@ to the phone:
 | **Bot** | A program that has a Telegram account and answers messages automatically. |
 | **BotFather** | Telegram's own official bot for creating and managing bots. |
 | **Clone** | Download a full copy of a code repository. |
-| **Cron / crontab** | A scheduler: "run this at 02:30 every night". The *crontab* is its to-do list. |
+| **Cron / crontab** | A scheduler: "run this every day at 02:30". The *crontab* is its to-do list. |
 | **Daemon** | A program that runs quietly in the background, waiting for work. |
 | **Database** | An organised store of information (here, every expense) that programs can search quickly. |
 | **Debian** | A popular, stable version of Linux. |

@@ -1,8 +1,12 @@
 #!/data/data/com.termux/files/usr/bin/sh
-# Nightly backup from cron at 02:30 (installed as ~/bin/hb-backup).
+# Bi-weekly backup, scheduled by cron at 02:30 (installed as ~/bin/hb-backup).
 #
-#   hb-backup            run now
-#   hb-backup --keep     also leave the encrypted file on the phone and print its path (testing)
+#   hb-backup              run now (manual runs always go)
+#   hb-backup --scheduled  what cron runs every day at 02:30: a real backup only when the last
+#                          success is at least BACKUP_MIN_INTERVAL_HOURS ago (default 336 = 14 days,
+#                          i.e. bi-weekly). Daily tick + interval means a day the phone was off is
+#                          caught up the next day instead of skipped.
+#   hb-backup --keep       also leave the encrypted file on the phone and print its path (testing)
 #
 # Two independent destinations; each is used when it is configured in android.env:
 #
@@ -19,14 +23,22 @@
 # unencrypted dump left lying around is not a backup.
 #
 # A success is recorded in ~/.cache/home-buddy/last-backup. The watchdog alerts when that gets
-# older than BACKUP_MAX_AGE_HOURS, which also catches cron itself not running.
+# older than BACKUP_MAX_AGE_HOURS (360 = 15 days), which also catches cron itself not running.
 #
 # Exit codes: 0 ok / nothing to do, 1 dump or encryption failed, 2 upload failed.
 
 set -u
 
 KEEP=false
-[ "${1:-}" = "--keep" ] && KEEP=true
+SCHEDULED=false
+for arg in "$@"; do
+    case "$arg" in
+        --keep) KEEP=true ;;
+        --scheduled) SCHEDULED=true ;;
+        -h | --help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "hb-backup: unknown option: $arg" >&2; exit 2 ;;
+    esac
+done
 
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 HOME_DIR="${HOME:-/data/data/com.termux/files/home}"
@@ -79,6 +91,23 @@ if [ "$telegram_wanted" = false ] && [ "$restic_wanted" = false ]; then
 fi
 
 mkdir -p "$BACKUP_DIR" "$STATE_DIR"
+
+# Scheduled runs are bi-weekly: cron ticks daily at 02:30 and this gate decides.
+MIN_INTERVAL_HOURS="${BACKUP_MIN_INTERVAL_HOURS:-336}"
+if [ "$SCHEDULED" = true ]; then
+    last="$(cat "$STATE_DIR/last-backup" 2>/dev/null || true)"
+    case "$last" in
+        '' | *[!0-9]*) ;;
+        *)
+            age_h=$((($(date +%s) - last) / 3600))
+            if [ "$age_h" -lt "$MIN_INTERVAL_HOURS" ]; then
+                log "scheduled run: last success ${age_h}h ago (interval ${MIN_INTERVAL_HOURS}h): not due yet"
+                exit 0
+            fi
+            ;;
+    esac
+fi
+
 DUMP="$BACKUP_DIR/$DB-$STAMP.dump"
 ENCRYPTED="$DUMP.age"
 cleanup() {

@@ -14,7 +14,7 @@
 #   boot hook                                    → ~/.termux/boot/start-services
 #   commands        hb-watchdog hb-notify hb-digest hb-set-ai-key hb-set-backup-key hb-backup
 #                   hb-restore-drill hb-update-termux home-buddy-deploy → ~/bin/
-#   crontab         watchdog every 2 min, backup 02:30 daily, summary message 08:00 daily
+#   crontab         watchdog every 2 min, backup check 02:30 daily (runs when 14 days due), summary 08:00 daily
 #   shell           SVDIR + ~/bin on PATH for ssh and login shells (~/.bashrc, ~/.profile)
 #   config          android.env (first run only)  → ~/.config/home-buddy/ (chmod 600)
 
@@ -148,7 +148,7 @@ existing="$(crontab -l 2>/dev/null | sed '/^# BEGIN home-buddy/,/^# END home-bud
 PATH=$PREFIX/bin:$HOME_DIR/bin
 TZ=Asia/Jakarta
 */2 * * * * $HOME_DIR/bin/hb-watchdog >> $HOME_DIR/logs/watchdog.log 2>&1
-30 2 * * * $HOME_DIR/bin/hb-backup >> $HOME_DIR/logs/backup.log 2>&1
+30 2 * * * $HOME_DIR/bin/hb-backup --scheduled >> $HOME_DIR/logs/backup.log 2>&1
 0 8 * * * $HOME_DIR/bin/hb-digest >> $HOME_DIR/logs/digest.log 2>&1
 # END home-buddy
 EOF

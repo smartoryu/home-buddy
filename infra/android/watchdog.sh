@@ -41,7 +41,8 @@ FAIL_THRESHOLD="${FAIL_THRESHOLD:-3}"
 MAX_TEMP_C="${MAX_TEMP_C:-45}"
 MIN_FREE_MB="${MIN_FREE_MB:-2048}"
 REMIND_HOURS="${REMIND_HOURS:-6}"
-BACKUP_MAX_AGE_HOURS="${BACKUP_MAX_AGE_HOURS:-36}"
+#: Scheduled backups are bi-weekly (14 days); alert only after 15 days without success.
+BACKUP_MAX_AGE_HOURS="${BACKUP_MAX_AGE_HOURS:-360}"
 # cron has no SVDIR; without it `sv` cannot find the services.
 export SVDIR="${SVDIR:-$PREFIX/var/service}"
 
@@ -177,7 +178,8 @@ fi
 
 # --- backups -----------------------------------------------------------------------------------
 # A failing backup tells you itself; this catches the one that never ran at all (cron down, phone
-# off at 02:30 for days). No alert before the first success: there is nothing to compare with.
+# off on the scheduled day). Scheduled backups are bi-weekly, so the alert waits 15 days. No alert
+# before the first success: there is nothing to compare with.
 if [ -n "${BACKUP_AGE_RECIPIENT:-}${RESTIC_REPOSITORY:-}" ]; then
     last_backup="$(cat "$STATE_DIR/last-backup" 2>/dev/null || true)"
     if [ -n "$last_backup" ]; then

@@ -510,11 +510,11 @@ def _backup_seen(phone: MockPhone, hours_ago: float) -> None:
 
 def test_a_backup_that_stopped_running_is_alerted_once_then_resolved(phone: MockPhone) -> None:
     phone.write_env(BACKUP_AGE_RECIPIENT="age1" + "q" * 58)
-    _backup_seen(phone, 50)
+    _backup_seen(phone, 400)  # default alert is after 360 h (15 days), for bi-weekly backups
     phone.watchdog()
     phone.watchdog()
     assert len(phone.messages) == 1
-    assert "No successful backup for 50 hours" in phone.texts()[0]
+    assert "No successful backup for 400 hours" in phone.texts()[0]
 
     _backup_seen(phone, 1)
     phone.watchdog()
@@ -541,9 +541,13 @@ def test_the_digest_reports_the_age_of_the_last_backup(phone: MockPhone) -> None
     _backup_seen(phone, 2)
     assert "Backups (Telegram): last OK 2h" in phone.run("digest.sh", "--print").stdout
 
-    _backup_seen(phone, 60)
+    _backup_seen(phone, 400)
     text = phone.run("digest.sh", "--print").stdout
     assert "⚠️ Backups (Telegram)" in text and "OVERDUE" in text
+
+    # 10 days is normal for a bi-weekly schedule: listed, not flagged.
+    _backup_seen(phone, 10 * 24)
+    assert "OVERDUE" not in phone.run("digest.sh", "--print").stdout
 
 
 def test_the_digest_trims_logs_that_grew_too_big_and_keeps_the_newest_part(

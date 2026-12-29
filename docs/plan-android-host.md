@@ -35,7 +35,7 @@ Android (no root)
     │   ├── sv postgres   → native Termux postgresql, 127.0.0.1:5432 only
     │   ├── sv bot        → proot-distro Debian → uv venv (Python 3.14) → `finance-bot`
     │   ├── sv sshd       → openssh on :8022, key-only, reached through Tailscale
-    │   └── sv crond      → watchdog (every 2 min), nightly encrypted pg_dump → Telegram
+    │   └── sv crond      → watchdog (every 2 min), encrypted pg_dump every 14 days → Telegram
     └── Tailscale (Android app), for remote SSH from the Mac
 Alerts: hb-watchdog / hb-digest message you through the bot itself (no outside service)
 ```
@@ -53,7 +53,7 @@ Alerts: hb-watchdog / hb-digest message you through the bot itself (no outside s
    - **Migrate**: dump from the VPS, restore on the phone, stop the VPS bot, start the phone bot.
    - **Fresh**: phone only, empty database.
    - **Staging**: create a second bot with @BotFather and test on the phone first. **Recommended.**
-2. **Backup target**: an encrypted nightly file in your Telegram chat (no account needed); a restic storage service is an optional second copy. Off-device backup is required, because phones get lost, dropped, or factory-reset.
+2. **Backup target**: an encrypted file in your Telegram chat every two weeks (no account needed); a restic storage service is an optional second copy. Off-device backup is required, because phones get lost, dropped, or factory-reset.
 3. **Reboot policy**: see risk R1. One physical unlock after a power blip is acceptable because this is a secondary phone that stays at home.
 
 ### Phase 1: harden Android against killing Termux (on the phone + adb, 15 min)
@@ -159,7 +159,7 @@ The scripts are written and shellchecked; full reference in [`infra/android/READ
 
 `sshd` has no file here: `termux-services` already ships it.
 
-- Run `bootstrap.sh` (it installs the crontab block: watchdog every 2 min, backup at 02:30 Asia/Jakarta, and enables `crond`, `postgres` and `bot` once their prerequisites exist). Fill in `~/.config/home-buddy/android.env`, then re-run it.
+- Run `bootstrap.sh` (it installs the crontab block: watchdog every 2 min, backup check at 02:30 Asia/Jakarta (runs when 14 days due), and enables `crond`, `postgres` and `bot` once their prerequisites exist). Fill in `~/.config/home-buddy/android.env`, then re-run it.
 - Add the extra Phase-3 check here: `sv restart postgres` and confirm `psql` still connects.
 
 **Signal propagation through proot — verified broken, now fixed.** runit stops a service with SIGTERM, and proot does **not** forward it to the program it runs. On the phone, `sv restart bot` timed out (`got TERM`) while the old bot kept polling: new settings never applied, and a restart could leave two pollers on one token (Telegram `409 Conflict`). `sv/bot/run` therefore runs proot in the background, traps TERM itself, and signals the bot directly — SIGINT (a clean shutdown in `main.py`), then SIGTERM, then SIGKILL. After the fix: `sv restart bot` returns at once, exactly one bot process exists afterwards, and `kill -9` on the bot is recovered by runit within seconds, with no `Conflict` in the log.
@@ -179,9 +179,9 @@ The scripts are written and shellchecked; full reference in [`infra/android/READ
 
 **Metrics / dashboards: none.** The daily digest carries the numbers that matter (uptime, restarts, transactions, DB size, battery, storage).
 
-**Backups (built and tested on the phone; the real key is yours to set).** Backblaze B2 was the first idea, but a nightly dump is ~40 KB, so a storage service is more machinery than the job needs. Free alternatives were compared (Cloudflare R2 10 GB, Google Drive 15 GB via rclone, Koofr 10 GB, Oracle Always Free; Storj is a 30-day trial and IDrive e2 is paid) and the chosen default needs none of them:
+**Backups (built and tested on the phone; the real key is yours to set).** Backblaze B2 was the first idea, but a dump is ~40 KB, so a storage service is more machinery than the job needs. Free alternatives were compared (Cloudflare R2 10 GB, Google Drive 15 GB via rclone, Koofr 10 GB, Oracle Always Free; Storj is a 30-day trial and IDrive e2 is paid) and the chosen default needs none of them:
 
-- `hb-backup` (02:30): `pg_dump` → checked with `pg_restore --list` → encrypted with **age** to a *public* key → sent to your Telegram chat as a document, silently, with its sha256 in the caption. The phone only ever holds the public key (`hb-set-backup-key` refuses a pasted private key), so a stolen phone or a reader of the chat cannot open a backup; only the private key, kept off the phone, can. Several recipients are allowed so a spare key works. It refuses anything over 45 MB (Telegram's bot limit is 50 MB) and tells you to use restic instead.
+- `hb-backup` (02:30; scheduled runs only when 14 days have passed since the last success): `pg_dump` → checked with `pg_restore --list` → encrypted with **age** to a *public* key → sent to your Telegram chat as a document, silently, with its sha256 in the caption. The phone only ever holds the public key (`hb-set-backup-key` refuses a pasted private key), so a stolen phone or a reader of the chat cannot open a backup; only the private key, kept off the phone, can. Several recipients are allowed so a spare key works. It refuses anything over 45 MB (Telegram's bot limit is 50 MB) and tells you to use restic instead.
 - The restic destination (`RESTIC_REPOSITORY`, any S3-compatible service) remains as an optional, independent second copy; both can run together.
 - With neither configured it does nothing, because an unencrypted dump lying on the phone is not a backup. A success is recorded; the watchdog alerts when none has succeeded for 36 h (which also catches cron not running) and the 08:00 summary shows the last backup's age.
 - `hb-restore-drill` restores a dump into a throwaway database and compares every table with the live one. Differences from rows added after the backup are shown, not failed; a missing table or a failed restore is.
