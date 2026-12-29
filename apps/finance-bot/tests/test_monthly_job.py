@@ -218,3 +218,44 @@ def test_scheduler_is_a_single_monthly_job() -> None:
     assert job.id == "monthly-report"
     assert str(job.trigger) == "cron[day='1', hour='9', minute='0']"
     assert "Jakarta" in str(scheduler.timezone)
+
+
+async def test_the_report_goes_to_the_linked_group_instead_of_the_owner(
+    job_env: async_sessionmaker[AsyncSession],
+) -> None:
+    from hb_db.repositories import households as households_repo
+
+    household, owner = await seed_household(job_env)
+    async with job_env() as session:
+        stored = await session.get(type(household), household.id)
+        assert stored is not None
+        await households_repo.link_group(session, stored, -1009876543210)
+        await session.commit()
+
+    bot = FakeBot()
+    assert await monthly.run_monthly(bot, job_env, settings(), now=FIRST_OF_NOVEMBER) == 1
+    assert bot.messages and bot.messages[0][0] == -1009876543210
+    assert all(chat_id != owner.telegram_id for chat_id, _ in bot.messages)
+
+
+async def test_an_explicit_chat_id_still_wins_for_a_one_off_report(
+    job_env: async_sessionmaker[AsyncSession],
+) -> None:
+    from finance_bot.jobs.monthly import send_report
+    from hb_db.repositories import households as households_repo
+
+    household, _owner = await seed_household(job_env)
+    async with job_env() as session:
+        stored = await session.get(type(household), household.id)
+        assert stored is not None
+        await households_repo.link_group(session, stored, -100111)
+        result = await send_report(
+            FakeBot(),
+            session,
+            household=stored,
+            period=PERIOD,
+            settings=settings(),
+            chat_id=12345,
+        )
+        await session.commit()
+    assert result.value == "sent"

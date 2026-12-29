@@ -75,6 +75,9 @@ async def send_report(
 
     target = chat_id
     if target is None:
+        # A linked family group gets the report; otherwise (or with no group) the owner privately.
+        target = household.group_chat_id
+    if target is None:
         owner = await owner_of(session, household)
         if owner is None:
             logger.warning("household %s has no owner, skipping report", household.id)
