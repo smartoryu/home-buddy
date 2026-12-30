@@ -804,6 +804,10 @@ evening nudge arrive **in the group** once it is linked.
 - **`/tagihan`** — repeating bills. Add one with `/tagihan tambah listrik 450rb tgl 20`. The bot
   reminds the group the day before and on the due date (08:00); tap **✅ Sudah dibayar** to record
   it, or **✏️ Nominal lain** if the amount was different.
+- **`/laporan makan`** — one category's own report for the month: total, its share, how it changed
+  from last month, the top stores or items, the biggest entries, and a bar chart. Under a normal
+  `/laporan` there is a button for every category, so you can just tap. Add a month if you like:
+  `/laporan oktober makan`.
 - **`/cari bensin`** — search your history. You can add a size (`>500rb`, `<50rb`) and a month
   (`/cari oktober makan`).
 - **`/tahunan 2026`** — a year in review with a chart of spending per month. Also sent

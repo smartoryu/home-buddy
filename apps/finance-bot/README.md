@@ -34,7 +34,7 @@ you ── photo / text ──▶ Telegram ──▶ finance-bot ──▶ draft
 | --- | --- |
 | `/start`, `/help` | create or open the household; command list |
 | `/invite`, `/join <code>` | single-use 6-digit code (valid 24 h) / join with one |
-| `/laporan [YYYY-MM]` | totals, category shares, members, top merchants, budgets, chart |
+| `/laporan [bulan] [kategori]` | overview with a button per category; `/laporan makan` or `/laporan oktober makan` shows one category: total, share, average, change vs last month, top stores/items (names merged ignoring case), biggest entries, budget and a bar chart of the top stores (needs 2+ to compare) |
 | `/export [YYYY-MM]` | the month as a CSV document |
 | `/riwayat` | latest transactions, each with an **Ubah** (edit) button |
 | `/undo` | void your last transaction |

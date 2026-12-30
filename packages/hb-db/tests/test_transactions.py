@@ -452,3 +452,88 @@ async def test_count_recorded_between_uses_created_at(
 
     await add(session, household, owner, account, amount=25_000, when=at(2026, 12, 1))
     assert await repo.count_recorded_between(session, household.id, start=start, end=end) == 1
+
+
+# --------------------------------------------------------------------------- per-category queries
+
+
+async def test_category_stats_merge_stores_and_pick_the_biggest(
+    session: AsyncSession, household: Household, owner: User, account: Account
+) -> None:
+    makan = await resolve(session, household.id, "makan")
+    await add(
+        session,
+        household,
+        owner,
+        account,
+        amount=60_000,
+        when=at(2026, 10, 2),
+        merchant="Starbucks",
+    )
+    await add(
+        session,
+        household,
+        owner,
+        account,
+        amount=40_000,
+        when=at(2026, 10, 9),
+        merchant="starbucks ",
+    )
+    await add(
+        session, household, owner, account, amount=30_000, when=at(2026, 10, 5), merchant="Bubur"
+    )
+    await add(
+        session, household, owner, account, amount=10_000, when=at(2026, 10, 6), merchant=None
+    )
+    await add(
+        session,
+        household,
+        owner,
+        account,
+        amount=500_000,
+        when=at(2026, 10, 7),
+        category="transport",
+        merchant="Bensin",
+    )
+    await add(
+        session,
+        household,
+        owner,
+        account,
+        amount=70_000,
+        when=at(2026, 11, 1),
+        merchant="Bulan lain",
+    )
+    month = MonthPeriod(2026, 10)
+
+    assert await repo.category_stats(session, household.id, month, makan.id) == (140_000, 4)
+    assert await repo.category_stats(session, household.id, month.next(), makan.id) == (70_000, 1)
+
+    stores = await repo.category_merchant_totals(session, household.id, month, makan.id)
+    assert stores[0].merchant == "Starbucks"  # spelled as it was typed most often, tie → first
+    assert [(s.merchant.strip().lower(), s.total_minor, s.count) for s in stores] == [
+        ("starbucks", 100_000, 2),  # two spellings merged
+        ("bubur", 30_000, 1),
+        ("tanpa nama", 10_000, 1),  # entries with no merchant
+    ]
+
+    biggest = await repo.largest_in_category(session, household.id, month, makan.id, limit=2)
+    assert [t.amount_minor for t in biggest] == [60_000, 40_000]
+    assert all(t.category_id == makan.id for t in biggest)  # never the 500.000 Transport entry
+
+
+async def test_category_stats_ignore_void_transactions(
+    session: AsyncSession, household: Household, owner: User, account: Account
+) -> None:
+    makan = await resolve(session, household.id, "makan")
+    tx = await add(session, household, owner, account, amount=25_000, when=at(2026, 10, 3))
+    await repo.void_transaction(session, tx, editor=owner, reason="test")
+
+    assert await repo.category_stats(session, household.id, MonthPeriod(2026, 10), makan.id) == (
+        0,
+        0,
+    )
+    assert (
+        await repo.category_merchant_totals(session, household.id, MonthPeriod(2026, 10), makan.id)
+        == []
+    )

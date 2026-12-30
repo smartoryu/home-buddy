@@ -8,7 +8,8 @@ from aiogram.types import BufferedInputFile, CallbackQuery, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from finance_bot.config import Settings
-from finance_bot.services import reporting
+from finance_bot.keyboards.reports import parse_callback
+from finance_bot.services import category_report, reporting
 from hb_core import MonthPeriod, human_date, utcnow
 from hb_db.models import Household
 
@@ -23,8 +24,12 @@ def _period(raw: str | None, household: Household) -> MonthPeriod:
 
 
 HELP = (
-    "Format: <code>/laporan</code> untuk bulan ini, "
-    "atau <code>/laporan 2026-09</code> untuk bulan tertentu."
+    "Format:\n"
+    "• <code>/laporan</code> — bulan ini\n"
+    "• <code>/laporan 2026-09</code> atau <code>/laporan september</code> — bulan tertentu\n"
+    "• <code>/laporan makan</code> — satu kategori bulan ini\n"
+    "• <code>/laporan september makan</code> — satu kategori di bulan tertentu\n\n"
+    "Kategori ada di /kategori."
 )
 
 
@@ -42,11 +47,25 @@ async def report(
         return
 
     try:
-        period = _period(command.args, household)
+        period, slug = category_report.parse_report_args(command.args, tz_name=household.timezone)
+    except category_report.ReportArgError as exc:
+        await message.answer(f"⚠️ {exc}\n\n{HELP}")
+        return
     except ValueError:
         await message.answer(HELP)
         return
 
+    if slug is not None:
+        await category_report.deliver_category(
+            bot,
+            message.chat.id,
+            household=household,
+            period=period,
+            slug=slug,
+            session=session,
+            settings=settings,
+        )
+        return
     await reporting.deliver(
         bot,
         message.chat.id,
@@ -54,6 +73,37 @@ async def report(
         period=period,
         session=session,
         settings=settings,
+    )
+
+
+@router.callback_query(F.data.startswith("rep:"))
+async def report_drill_down(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    household: Household | None,
+    settings: Settings,
+    bot: Bot,
+) -> None:
+    """The buttons under a report: a category's own report, or back to the overview."""
+    await callback.answer()
+    parsed = parse_callback(callback.data)
+    if household is None or parsed is None or not isinstance(callback.message, Message):
+        return
+    kind, slug, period = parsed
+    chat_id = callback.message.chat.id
+    if kind == "c" and slug is not None:
+        await category_report.deliver_category(
+            bot,
+            chat_id,
+            household=household,
+            period=period,
+            slug=slug,
+            session=session,
+            settings=settings,
+        )
+        return
+    await reporting.deliver(
+        bot, chat_id, household=household, period=period, session=session, settings=settings
     )
 
 

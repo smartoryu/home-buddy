@@ -18,6 +18,7 @@ from urllib.parse import quote
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from finance_bot.keyboards.reports import category_keyboard
 from hb_core import MonthPeriod, format_amount
 from hb_db.models import Household
 from hb_db.repositories import transactions as transactions_repo
@@ -295,7 +296,9 @@ async def deliver(
     text = render(data, household)
     if header:
         text = f"<b>{header}</b>\n\n{text}"
-    await bot.send_message(chat_id, text)
+    # One button per category with spend: tapping opens that category's own report.
+    markup = category_keyboard(data.categories, period) if data.categories else None
+    await bot.send_message(chat_id, text, reply_markup=markup)
 
     base_url = str(getattr(settings, "quickchart_url", "https://quickchart.io/chart"))
     image = await fetch_chart(chart_url(data, household, base_url))

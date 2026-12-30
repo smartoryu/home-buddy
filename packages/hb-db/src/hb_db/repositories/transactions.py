@@ -687,6 +687,108 @@ async def search_transactions(
     return list(rows.scalars()), int(total_minor or 0), int(count or 0)
 
 
+async def category_stats(
+    session: AsyncSession,
+    household_id: UUID,
+    period: PeriodLike,
+    category_id: UUID,
+    *,
+    tz_name: str = "Asia/Jakarta",
+) -> tuple[int, int]:
+    """``(total_minor, count)`` of confirmed transactions in one category and period."""
+    start, end = period.bounds_utc(tz_name)
+    result = await session.execute(
+        select(
+            func.coalesce(func.sum(Transaction.amount_minor), 0), func.count(Transaction.id)
+        ).where(
+            Transaction.household_id == household_id,
+            Transaction.status == CONFIRMED,
+            Transaction.category_id == category_id,
+            Transaction.occurred_at >= start,
+            Transaction.occurred_at < end,
+        )
+    )
+    total, count = result.one()
+    return int(total or 0), int(count or 0)
+
+
+async def category_merchant_totals(
+    session: AsyncSession,
+    household_id: UUID,
+    period: PeriodLike,
+    category_id: UUID,
+    *,
+    tz_name: str = "Asia/Jakarta",
+) -> list[MerchantTotal]:
+    """Stores/items inside one category, biggest first.
+
+    The merchant field holds whatever was typed ("Starbucks", "starbucks ", "Galon"), so names are
+    merged ignoring case and surrounding spaces; the spelling shown is the one used most often
+    (ties: the one that sorts first as plain text, so it does not depend on the database
+    collation). Entries with no name are one "Tanpa nama" row.
+    """
+    start, end = period.bounds_utc(tz_name)
+    spelled = func.trim(func.coalesce(Transaction.merchant, ""))
+    result = await session.execute(
+        select(
+            spelled,
+            func.sum(Transaction.amount_minor),
+            func.count(Transaction.id),
+        )
+        .where(
+            Transaction.household_id == household_id,
+            Transaction.status == CONFIRMED,
+            Transaction.category_id == category_id,
+            Transaction.occurred_at >= start,
+            Transaction.occurred_at < end,
+        )
+        .group_by(spelled)
+    )
+    merged: dict[str, list[tuple[str, int, int]]] = {}
+    for name, total, count in result.all():
+        merged.setdefault(str(name).lower(), []).append(
+            (str(name), int(total or 0), int(count or 0))
+        )
+
+    rows: list[MerchantTotal] = []
+    for spellings in merged.values():
+        shown = min(spellings, key=lambda item: (-item[2], item[0]))[0]
+        rows.append(
+            MerchantTotal(
+                merchant=shown or "Tanpa nama",
+                total_minor=sum(item[1] for item in spellings),
+                count=sum(item[2] for item in spellings),
+            )
+        )
+    rows.sort(key=lambda row: (-row.total_minor, row.merchant.lower()))
+    return rows
+
+
+async def largest_in_category(
+    session: AsyncSession,
+    household_id: UUID,
+    period: PeriodLike,
+    category_id: UUID,
+    *,
+    limit: int = 3,
+    tz_name: str = "Asia/Jakarta",
+) -> list[Transaction]:
+    start, end = period.bounds_utc(tz_name)
+    result = await session.execute(
+        select(Transaction)
+        .where(
+            Transaction.household_id == household_id,
+            Transaction.status == CONFIRMED,
+            Transaction.category_id == category_id,
+            Transaction.occurred_at >= start,
+            Transaction.occurred_at < end,
+        )
+        .order_by(Transaction.amount_minor.desc(), Transaction.occurred_at.desc())
+        .limit(limit)
+    )
+    return list(result.scalars())
+
+
 async def largest_expense(
     session: AsyncSession, household_id: UUID, *, start: datetime, end: datetime
 ) -> Transaction | None:

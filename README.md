@@ -45,7 +45,7 @@ docs/                setup guides, ADRs, build journal
 | --- | --- |
 | `/start`, `/help` | create the household, show the command list |
 | `/invite`, `/join <code>` | 6-digit single-use invite, or join a household |
-| `/laporan [YYYY-MM]` | monthly report: totals, category shares, members, top merchants, budgets, chart |
+| `/laporan [bulan] [kategori]` | monthly report: totals, category shares, members, top merchants, budgets, chart, and a **button per category** for that category's own report (total, share, change vs last month, top stores/items, biggest entries, budget, bar chart). `/laporan makan`, `/laporan oktober makan`, `/laporan 2026-10` |
 | `/export [YYYY-MM]` | the month as a CSV document |
 | `/riwayat` | last transactions, each with an **Ubah** button |
 | `/undo` | void your last transaction (nothing is deleted) |

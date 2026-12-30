@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 COMMANDS = [
     BotCommand(command="start", description="Buat / buka rumah"),
-    BotCommand(command="laporan", description="Rekap bulan ini"),
+    BotCommand(command="laporan", description="Rekap bulan ini / per kategori"),
     BotCommand(command="export", description="Unduh CSV bulan ini"),
     BotCommand(command="anggaran", description="Batas belanja per kategori"),
     BotCommand(command="riwayat", description="Transaksi terakhir"),
@@ -51,7 +51,7 @@ COMMANDS = [
 
 #: The shorter menu Telegram shows inside groups: what makes sense in a family chat.
 GROUP_COMMANDS = [
-    BotCommand(command="laporan", description="Rekap bulan ini"),
+    BotCommand(command="laporan", description="Rekap bulan ini / per kategori"),
     BotCommand(command="export", description="Unduh CSV bulan ini"),
     BotCommand(command="riwayat", description="Transaksi terakhir"),
     BotCommand(command="stats", description="Ringkasan cepat bulan ini"),
