@@ -725,10 +725,18 @@ async def category_merchant_totals(
     The merchant field holds whatever was typed ("Starbucks", "starbucks ", "Galon"), so names are
     merged ignoring case and surrounding spaces; the spelling shown is the one used most often
     (ties: the one that sorts first as plain text, so it does not depend on the database
-    collation). Entries with no name are one "Tanpa nama" row.
+    collation). With no store the note is used as the name; with neither: one "Tanpa nama" row.
     """
     start, end = period.bounds_utc(tz_name)
-    spelled = func.trim(func.coalesce(Transaction.merchant, ""))
+    # The note is the fallback label when no store was typed ("cuci mobil"): it says more than
+    # a row of "Tanpa nama". Entries with neither share one row.
+    spelled = func.trim(
+        func.coalesce(
+            func.nullif(func.trim(Transaction.merchant), ""),
+            func.nullif(func.trim(Transaction.note), ""),
+            "",
+        )
+    )
     result = await session.execute(
         select(
             spelled,

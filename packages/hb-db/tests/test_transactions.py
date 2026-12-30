@@ -537,3 +537,31 @@ async def test_category_stats_ignore_void_transactions(
         await repo.category_merchant_totals(session, household.id, MonthPeriod(2026, 10), makan.id)
         == []
     )
+
+
+async def test_category_merchant_totals_use_the_note_when_there_is_no_store(
+    session: AsyncSession, household: Household, owner: User, account: Account
+) -> None:
+    makan = await resolve(session, household.id, "makan")
+    first = await add(
+        session, household, owner, account, amount=135_000, when=at(2026, 10, 2), merchant=None
+    )
+    first.note = "cuci mobil"
+    second = await add(
+        session, household, owner, account, amount=20_000, when=at(2026, 10, 3), merchant="  "
+    )
+    second.note = "Cuci Mobil "
+    third = await add(
+        session, household, owner, account, amount=5_000, when=at(2026, 10, 4), merchant=None
+    )
+    third.note = None
+    await session.flush()
+
+    stores = await repo.category_merchant_totals(
+        session, household.id, MonthPeriod(2026, 10), makan.id
+    )
+
+    assert [(s.merchant.lower(), s.total_minor, s.count) for s in stores] == [
+        ("cuci mobil", 155_000, 2),  # note used, spellings merged
+        ("tanpa nama", 5_000, 1),
+    ]

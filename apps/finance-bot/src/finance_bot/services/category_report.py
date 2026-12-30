@@ -218,7 +218,7 @@ def render_category_report(report: CategoryReport) -> str:
         lines += ["", "<b>Toko / barang teratas</b>"]
         for merchant in report.merchants[:TOP_ITEMS]:
             lines.append(
-                f"🏪 {escape(merchant.merchant)} · "
+                f"🏪 {escape(_short(merchant.merchant, 40))} · "
                 f"{format_amount(merchant.total_minor, currency)} ({merchant.count}×)"
             )
         rest = report.merchants[TOP_ITEMS:]
@@ -246,8 +246,8 @@ def chart_bars(merchants: list[MerchantTotal]) -> list[tuple[str, int]]:
     return bars
 
 
-def _short(name: str) -> str:
-    return name if len(name) <= LABEL_MAX else name[: LABEL_MAX - 1] + "…"
+def _short(name: str, limit: int = LABEL_MAX) -> str:
+    return name if len(name) <= limit else name[: limit - 1] + "…"
 
 
 def chart_config(report: CategoryReport) -> dict[str, Any]:
