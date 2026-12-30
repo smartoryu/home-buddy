@@ -1,0 +1,26 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# runit service: pgweb, a small web UI to browse the database. Loopback only (reach it through an
+# SSH tunnel: ssh -L 8081:127.0.0.1:8081 hb-phone). It logs in as the read-only role hb_readonly and
+# also runs in --readonly mode, so it cannot change data. Set up with `hb-setup-pgweb`.
+exec 2>&1
+HOME_DIR="${HOME:-/data/data/com.termux/files/home}"
+CONF="$HOME_DIR/.config/home-buddy/pgweb.env"
+
+if [ ! -f "$CONF" ] || [ ! -x "$HOME_DIR/bin/pgweb" ]; then
+    echo "pgweb: not set up yet (run hb-setup-pgweb)"
+    sleep 30
+    exit 1
+fi
+# shellcheck disable=SC1090
+. "$CONF"
+
+tries=0
+until pg_isready -q -h 127.0.0.1 -p 5432; do
+    tries=$((tries + 1))
+    [ "$tries" -ge 60 ] && { echo "pgweb: postgres not answering"; sleep 10; exit 1; }
+    sleep 2
+done
+
+exec "$HOME_DIR/bin/pgweb" --bind=127.0.0.1 --listen="${PGWEB_PORT:-8081}" --readonly --no-ssh \
+    --lock-session --auth-user="$PGWEB_USER" --auth-pass="$PGWEB_PASS" \
+    --url="postgres://hb_readonly:$PGWEB_DB_PASS@127.0.0.1:5432/${PGDATABASE:-homebuddy}?sslmode=disable"

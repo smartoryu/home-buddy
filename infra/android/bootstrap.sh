@@ -44,7 +44,7 @@ command -v sv >/dev/null 2>&1 || { echo "bootstrap: install termux-services firs
 
 log "runit services → $SVDIR"
 mkdir -p "$SVDIR"
-for name in postgres crond bot sshd; do
+for name in postgres crond bot sshd pgweb; do
     dest="$SVDIR/$name"
     mkdir -p "$dest"
     install -m 755 "$SRC/sv/$name/run" "$dest/run"
@@ -63,6 +63,8 @@ else
     warn "postgres: no cluster at $PGDATA yet (Phase 3: initdb) — service left down"
 fi
 rm -f "$SVDIR/crond/down"
+# pgweb stays off until you run hb-setup-pgweb (it needs a login and a read-only role first).
+[ -f "$CONF_DIR/pgweb.env" ] || touch "$SVDIR/pgweb/down"
 # sshd gets our run file (it waits for the Tailscale address after a reboot); make sure it is on so
 # remote access comes back after a reboot. (If you started `sshd` by hand earlier, the service
 # cannot bind the port until that copy is gone: `pkill sshd`, then reconnect.)
@@ -107,6 +109,7 @@ install -m 755 "$SRC/restore.sh" "$HOME_DIR/bin/hb-restore-drill"
 install -m 755 "$SRC/set-backup-key.sh" "$HOME_DIR/bin/hb-set-backup-key"
 install -m 755 "$SRC/update-termux.sh" "$HOME_DIR/bin/hb-update-termux"
 install -m 755 "$SRC/deploy.sh" "$HOME_DIR/bin/home-buddy-deploy"
+install -m 755 "$SRC/setup-pgweb.sh" "$HOME_DIR/bin/hb-setup-pgweb"
 
 log "shell environment"
 # Login shells (an interactive ssh session, or `ssh phone 'bash -lc "sv status bot"'`) get SVDIR and
