@@ -18,6 +18,7 @@ from finance_bot.keyboards.edit import (
 )
 from finance_bot.keyboards.edit import (
     history_item,
+    transaction_accounts,
     transaction_categories,
     transaction_edit_menu,
 )
@@ -25,6 +26,7 @@ from finance_bot.services import edits, ledger
 from hb_core import format_amount, human_date, to_local
 from hb_db.models import Draft, Household, Transaction, User
 from hb_db.repositories import drafts as drafts_repo
+from hb_db.repositories import households as households_repo
 from hb_db.repositories import transactions as transactions_repo
 
 logger = logging.getLogger(__name__)
@@ -43,6 +45,7 @@ PROMPTS = {
     "amount": "Nominal baru? Contoh: <i>54rb</i> atau <i>54.000</i>",
     "date": "Tanggal baru? Contoh: <i>12/10</i> atau <i>2026-10-12</i>",
     "merchant": "Nama tokonya? Ketik <i>-</i> untuk mengosongkan.",
+    "note": "Catatan barunya? Ketik <i>-</i> untuk mengosongkan.",
 }
 
 
@@ -199,6 +202,69 @@ async def transaction_categories_menu(
     await callback.message.edit_reply_markup(
         reply_markup=transaction_categories(transaction.id.hex, kind=view.category_kind)
     )
+
+
+@router.callback_query(F.data.startswith("t:accs:"))
+async def transaction_accounts_menu(
+    callback: CallbackQuery, session: AsyncSession, household: Household | None
+) -> None:
+    await callback.answer()
+    if household is None or not isinstance(callback.message, Message):
+        return
+    transaction = await _transaction(session, _hex_of(callback), household)
+    if transaction is None:
+        await callback.message.edit_text("Transaksi ini sudah tidak ada.")
+        return
+    accounts = [
+        (account.id.hex, account.name)
+        for account in await households_repo.list_accounts(session, household.id)
+        if account.currency == transaction.currency
+    ]
+    await callback.message.edit_reply_markup(
+        reply_markup=transaction_accounts(
+            transaction.id.hex, accounts, current=transaction.account_id.hex
+        )
+    )
+
+
+@router.callback_query(F.data.startswith("t:acc:"))
+async def transaction_set_account(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    user: User | None,
+    household: Household | None,
+    bot: Bot,
+) -> None:
+    await callback.answer()
+    if user is None or household is None or not isinstance(callback.message, Message):
+        return
+    _, _, raw, account_hex = (callback.data or "").split(":", 3)
+    transaction = await _transaction(session, raw, household)
+    if transaction is None:
+        await callback.message.edit_text("Transaksi ini sudah tidak ada.")
+        return
+    try:
+        matches = [
+            account
+            for account in await households_repo.list_accounts(session, household.id)
+            if account.id.hex.startswith(account_hex)
+        ]
+        if len(matches) != 1:
+            raise edits.EditError("Akun itu sudah tidak ada.")
+        account = matches[0]
+        outcome = await edits.edit_transaction_field(
+            session,
+            transaction=transaction,
+            editor=user,
+            household=household,
+            field="account",
+            raw_value=account.name,
+            bot=bot,
+        )
+    except (edits.EditError, ValueError) as exc:
+        await callback.message.edit_text(f"⚠️ {exc}")
+        return
+    await callback.message.edit_text(_outcome_text(outcome, field="account", household=household))
 
 
 @router.callback_query(F.data.startswith("t:cat:"))

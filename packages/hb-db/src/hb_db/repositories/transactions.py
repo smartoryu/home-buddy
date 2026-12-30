@@ -161,8 +161,11 @@ async def _names_for(session: AsyncSession, transaction: Transaction) -> tuple[s
     )
 
 
-def _snapshot(transaction: Transaction, category_slug: str) -> dict[str, object]:
+def _snapshot(
+    transaction: Transaction, category_slug: str, account_name: str = "-"
+) -> dict[str, object]:
     return {
+        "account": account_name,
         "amount_minor": transaction.amount_minor,
         "currency": transaction.currency,
         "occurred_at": transaction.occurred_at.isoformat(),
@@ -181,17 +184,25 @@ async def update_transaction(
     *,
     editor: User,
     reason: str | None = None,
+    clear: tuple[str, ...] = (),
     **changes: object,
 ) -> TransactionEdit | None:
     """Apply field changes and record who did it.
 
     Returns ``None`` when nothing actually changed, otherwise the audit row. The caller is
     responsible for notifying the original author (the bot does that, not the database layer).
+
+    ``None`` values are ignored, so a field can only be emptied by naming it in ``clear``
+    (``clear=("note",)``).
     """
-    category_slug, _ = await _names_for(session, transaction)
-    before = _snapshot(transaction, category_slug)
+    category_slug, account_name = await _names_for(session, transaction)
+    before = _snapshot(transaction, category_slug, account_name)
 
     applied = False
+    for field in clear:
+        if hasattr(transaction, field) and getattr(transaction, field) is not None:
+            setattr(transaction, field, None)
+            applied = True
     for field, value in changes.items():
         if value is None or not hasattr(transaction, field):
             continue
@@ -206,8 +217,8 @@ async def update_transaction(
     session.add(transaction)
     await session.flush()
 
-    new_slug, _ = await _names_for(session, transaction)
-    after = _snapshot(transaction, new_slug)
+    new_slug, new_account = await _names_for(session, transaction)
+    after = _snapshot(transaction, new_slug, new_account)
 
     edit = TransactionEdit(
         transaction_id=transaction.id,

@@ -71,7 +71,7 @@ In a group the bot reads only:
 - lines that start with **`catat` and contain an amount** — `catat makan siang 45rb`;
 - **photos whose caption starts with `catat`** (the receipt supplies the amount);
 - **replies to its own message** — correct a saved entry by replying `salah, 54rb`,
-  `kategori transport`, `kemarin`, `di indomaret` or `hapus`.
+  `kategori transport`, `kemarin`, `di indomaret`, `catatan: untuk arisan`, `akun bca` or `hapus`.
 
 Everything else is ignored silently. Reports, bill reminders, the weekly summary and the nudge go
 to the linked group; with no group linked they go to the owner privately. Setup commands

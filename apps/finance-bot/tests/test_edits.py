@@ -181,8 +181,11 @@ def test_parse_field_value_rejects_nonsense() -> None:
         edits.parse_field_value("date", "kemarin lusa")
     with pytest.raises(edits.EditError, match="kosong"):
         edits.parse_field_value("merchant", "   ")
+    with pytest.raises(edits.EditError, match="Catatannya kosong"):
+        edits.parse_field_value("note", "  ")
     with pytest.raises(edits.EditError, match="tidak dikenal"):
-        edits.parse_field_value("note", "x")
+        edits.parse_field_value("warna", "x")
+    assert edits.parse_field_value("note", "  untuk   arisan ") == "untuk arisan"
 
 
 async def test_undo_voids_only_your_own_last_transaction(
@@ -313,3 +316,92 @@ def test_change_summary_per_field() -> None:
     assert change_summary(before, after, "amount") == "Rp 45.000 → Rp 54.000"
     assert change_summary(before, after, "merchant") == "Sate → Sate Baru"
     assert "→" in change_summary(before, after, "date")
+
+
+async def test_note_can_be_set_changed_and_cleared_with_a_trail(
+    session: AsyncSession, household: Household, owner: User
+) -> None:
+    transaction = await make_transaction(session, household, owner)
+    kw: dict[str, Any] = {"transaction": transaction, "editor": owner, "household": household}
+
+    first = await edits.edit_transaction_field(
+        session, field="note", raw_value="  untuk   arisan ", **kw
+    )
+    assert transaction.note == "untuk arisan"
+    assert first.edit.before["note"] is None and first.edit.after["note"] == "untuk arisan"
+    assert edits.change_summary(first.before, first.view, "note") == "— → untuk arisan"
+
+    await edits.edit_transaction_field(session, field="note", raw_value="kosong", **kw)
+    assert transaction.note is None
+
+    with pytest.raises(edits.EditError, match="sudah sama"):
+        await edits.edit_transaction_field(
+            session, field="note", raw_value="-", **kw
+        )  # already empty
+
+
+async def test_a_clear_word_also_empties_the_merchant(
+    session: AsyncSession, household: Household, owner: User
+) -> None:
+    transaction = await make_transaction(session, household, owner)
+    await edits.edit_transaction_field(
+        session,
+        transaction=transaction,
+        editor=owner,
+        household=household,
+        field="merchant",
+        raw_value="-",
+    )
+    assert transaction.merchant is None
+
+
+async def test_account_matches_by_name_prefix_and_rejects_the_unclear(
+    session: AsyncSession, household: Household, owner: User
+) -> None:
+    from hb_db.repositories.households import create_account
+
+    bca = await create_account(session, household_id=household.id, name="BCA Utama", kind="bank")
+    await create_account(session, household_id=household.id, name="BCA Tabungan", kind="bank")
+    gopay = await create_account(session, household_id=household.id, name="GoPay", kind="ewallet")
+    usd = await create_account(
+        session, household_id=household.id, name="Dollar", kind="bank", currency="USD"
+    )
+    transaction = await make_transaction(session, household, owner)
+    kw: dict[str, Any] = {"transaction": transaction, "editor": owner, "household": household}
+
+    outcome = await edits.edit_transaction_field(session, field="account", raw_value="go", **kw)
+    assert transaction.account_id == gopay.id
+    assert edits.change_summary(outcome.before, outcome.view, "account").endswith("→ GoPay")
+    assert outcome.edit.after["account"] == "GoPay"
+
+    outcome = await edits.edit_transaction_field(
+        session, field="account", raw_value="bca utama", **kw
+    )
+    assert transaction.account_id == bca.id
+
+    with pytest.raises(edits.EditError, match="kurang jelas"):
+        await edits.edit_transaction_field(session, field="account", raw_value="bca", **kw)
+    with pytest.raises(edits.EditError, match="tidak ditemukan"):
+        await edits.edit_transaction_field(session, field="account", raw_value="mandiri", **kw)
+    with pytest.raises(edits.EditError, match="memakai USD"):
+        await edits.edit_transaction_field(session, field="account", raw_value=usd.name, **kw)
+    assert transaction.account_id == bca.id  # none of the refusals changed anything
+
+
+async def test_another_members_note_edit_notifies_the_author(
+    session: AsyncSession, household: Household, owner: User
+) -> None:
+    transaction = await make_transaction(session, household, owner)
+    editor = await second_member(session, household)
+    bot = FakeBot()
+    await edits.edit_transaction_field(
+        session,
+        transaction=transaction,
+        editor=editor,
+        household=household,
+        field="note",
+        raw_value="titipan <ibu>",
+        bot=bot,  # type: ignore[arg-type]
+    )
+    text = bot.sent[0][1]
+    assert "catatan" in text and "titipan &lt;ibu&gt;" in text  # escaped for HTML mode

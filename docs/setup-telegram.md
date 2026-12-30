@@ -112,7 +112,7 @@ Now in the group:
 - **Photos** are read only when the caption starts with `catat` (`catat struk ini`) — family photos
   are never sent to the AI. The receipt supplies the amount.
 - **Correct** a saved entry by **replying to the bot's message**: `salah, 54rb`,
-  `kategori transport`, `kemarin`, `tgl 25`, `di indomaret` or `hapus`. (Replying to the bot counts
+  `kategori transport`, `kemarin`, `tgl 25`, `di indomaret`, `catatan: untuk arisan`, `akun bca` or `hapus`. (Replying to the bot counts
   as addressing it; no `catat` needed.) Replying to a saved batch asks which line first: `2 50rb`.
 - **Only household members** are answered; anyone else in the group is ignored silently, and an
   unlinked group only responds to `/hubungkan`.

@@ -24,13 +24,20 @@ from hb_core import (
 )
 
 #: What a reply can say. ``void`` deletes (voice) the transaction; the rest are normal edits.
-CORRECTION_FIELDS = ("amount", "category", "date", "merchant", "void")
+CORRECTION_FIELDS = ("amount", "category", "date", "merchant", "note", "account", "void")
 
 _VOID_WORDS = frozenset({"hapus", "batal", "batalkan", "void", "hapus saja", "batal saja"})
 _CATEGORY_PREFIX_RE = re.compile(r"^(?:ganti\s+|jadi\s+)?kategori\s*:?\s*(.+)$", re.IGNORECASE)
 _DATE_PREFIX_RE = re.compile(r"^(?:tgl\.?|tanggal)\s+(\d{1,2})$", re.IGNORECASE)
 _SLASH_DATE_RE = re.compile(r"^\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?$")
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_NOTE_PREFIX_RE = re.compile(
+    r"^(?:ganti\s+|ubah\s+)?(?:catatan|catatannya|note|notes)\s*:?\s*(.+)$", re.IGNORECASE
+)
+_ACCOUNT_PREFIX_RE = re.compile(
+    r"^(?:ganti\s+|pindah\s+|pakai\s+)?(?:akun|akunnya|rekening|dompet|wallet|account)\s*:?\s*(.+)$",
+    re.IGNORECASE,
+)
 _MERCHANT_PREFIX_RE = re.compile(r"^(?:di|ke|toko|tokonya|merchant)\s*:?\s*(.+)$", re.IGNORECASE)
 
 
@@ -102,6 +109,15 @@ def parse_correction(
     bare = _category_slug(low)
     if bare is not None:
         return Correction("category", bare)
+
+    match = _NOTE_PREFIX_RE.match(norm)
+    if match is not None:
+        note = " ".join(match.group(1).split())
+        return Correction("note", note) if note else None
+    match = _ACCOUNT_PREFIX_RE.match(norm)
+    if match is not None:
+        account = " ".join(match.group(1).split())
+        return Correction("account", account) if account else None
 
     resolved_date = _resolve_date(low, now=now, tz_name=tz_name)
     if resolved_date is not None:

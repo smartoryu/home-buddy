@@ -62,7 +62,7 @@ group the bot only reacts to household members, and only to:
   without `catat` is silence;
 - **photos with a `catat` caption** (family photos are never sent to the AI);
 - **replies to its own messages** — a saved draft is corrected by replying to its message:
-  `salah, 54rb`, `kategori transport`, `kemarin`, `tgl 25`, `di indomaret`, `hapus`. A reply to a
+  `salah, 54rb`, `kategori transport`, `kemarin`, `tgl 25`, `di indomaret`, `catatan: untuk arisan` (`catatan -` clears it), `akun bca`, `hapus`. A reply to a
   saved batch asks which line first (`2 50rb`).
 
 Everything else in the group is ignored silently (no onboarding reply, no AI call). Onboarding

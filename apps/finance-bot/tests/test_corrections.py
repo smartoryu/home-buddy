@@ -338,3 +338,58 @@ async def test_pick_line_without_a_number_asks_again_and_clears_when_done(
     out_of_range = FakeMessage("9 50rb")
     await handler.pick_line(out_of_range, state, session, owner, household, None)  # type: ignore[arg-type]
     assert "1–2" in out_of_range.answers[0]["text"]
+
+
+def test_a_note_and_an_account_are_read_from_their_prefixes() -> None:
+    assert parse_correction("catatan: untuk arisan") == Correction("note", "untuk arisan")
+    assert parse_correction("Catatan  titipan   ibu") == Correction("note", "titipan ibu")
+    assert parse_correction("catatan -") == Correction("note", "-")
+    assert parse_correction("note: dibayar cash") == Correction("note", "dibayar cash")
+    assert parse_correction("akun bca") == Correction("account", "bca")
+    assert parse_correction("Pakai akun Gopay") == Correction("account", "Gopay")
+    assert parse_correction("dompet tunai") == Correction("account", "tunai")
+    assert parse_correction("catatan") is None  # nothing after the word
+    assert parse_correction("akun") is None
+
+
+async def test_reply_with_a_note_sets_it_and_a_dash_clears_it(
+    session: AsyncSession, household: Household, owner: User
+) -> None:
+    _draft, tx = await _saved(session, household, owner)
+    message = await _reply(session, household, owner, "catatan: untuk arisan")
+    assert tx.note == "untuk arisan"
+    assert "catatan" in message.answers[0]["text"] and "untuk arisan" in message.answers[0]["text"]
+
+    await _reply(session, household, owner, "catatan -")
+    assert tx.note is None
+    assert [e.after["note"] for e in await transactions_repo.history(session, tx.id)] == [
+        "untuk arisan",
+        None,
+    ]
+
+
+async def test_reply_with_an_account_moves_the_entry(
+    session: AsyncSession, household: Household, owner: User
+) -> None:
+    from hb_db.repositories.households import create_account
+
+    bca = await create_account(session, household_id=household.id, name="BCA", kind="bank")
+    _draft, tx = await _saved(session, household, owner)
+    message = await _reply(session, household, owner, "akun bca")
+
+    assert tx.account_id == bca.id
+    assert "akun" in message.answers[0]["text"] and "BCA" in message.answers[0]["text"]
+    edit = (await transactions_repo.history(session, tx.id))[0]
+    assert edit.after["account"] == "BCA" and edit.before["account"] != "BCA"
+
+
+async def test_reply_with_an_unknown_account_lists_the_real_ones(
+    session: AsyncSession, household: Household, owner: User
+) -> None:
+    _draft, tx = await _saved(session, household, owner)
+    before = tx.account_id
+    message = await _reply(session, household, owner, "akun ngawur")
+
+    assert tx.account_id == before
+    text = message.answers[0]["text"]
+    assert "tidak ditemukan" in text and "Akun yang ada" in text

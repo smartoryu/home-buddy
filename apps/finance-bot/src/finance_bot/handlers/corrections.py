@@ -38,6 +38,8 @@ CORRECTION_HINT = (
     "• <i>kategori transport</i> — ubah kategori\n"
     "• <i>kemarin</i> atau <i>tgl 25</i> — ubah tanggal\n"
     "• <i>di indomaret</i> — ubah toko\n"
+    "• <i>catatan: untuk arisan</i> — ubah catatan (<i>catatan -</i> untuk mengosongkan)\n"
+    "• <i>akun bca</i> — pindah ke akun lain\n"
     "• <i>hapus</i> — batalkan catatannya"
 )
 

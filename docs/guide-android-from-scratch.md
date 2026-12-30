@@ -771,7 +771,9 @@ falls back to the others if that one fails.
 
 8. **Fix a saved entry by replying to it.** Reply to the bot's "saved" message with what was
    wrong: `salah, 54rb` (amount), `kategori transport`, `kemarin` or `tgl 25` (date), `di indomaret`
-   (shop), or `hapus` (remove). The bot replies with what changed.
+   (shop), `catatan: untuk arisan` (note; `catatan -` empties it), `akun bca` (which account
+   it was paid from), or `hapus` (remove). The bot replies with what changed. The same fields are
+   in the **Ubah** menu under `/riwayat`.
 
 ### Using it in a family group
 

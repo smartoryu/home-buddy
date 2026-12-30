@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from html import escape
 from typing import Any
 
 from aiogram import Bot
@@ -29,19 +30,25 @@ from hb_core import (
 )
 from hb_db.models import Household, Transaction, TransactionEdit, User
 from hb_db.repositories import drafts as drafts_repo
+from hb_db.repositories import households as households_repo
 from hb_db.repositories import transactions as transactions_repo
 from hb_db.repositories.categories import resolve
 from hb_db.repositories.views import TransactionView
 
 logger = logging.getLogger(__name__)
 
-EDITABLE_FIELDS = ("amount", "date", "merchant", "category")
+EDITABLE_FIELDS = ("amount", "date", "merchant", "category", "note", "account")
+
+#: Typing one of these as the new store/note empties the field.
+CLEAR_WORDS = frozenset({"-", "kosong", "hapus"})
 
 FIELD_LABELS = {
     "amount": "nominal",
     "date": "tanggal",
     "merchant": "toko",
     "category": "kategori",
+    "note": "catatan",
+    "account": "akun",
 }
 
 
@@ -83,6 +90,13 @@ def parse_field_value(field: str, raw: str, *, currency: str = "IDR") -> Any:
         if not normalised:
             raise EditError("Nama tokonya kosong. Ketik namanya, atau /cancel.")
         return normalised[:120]
+    if field == "note":
+        normalised = " ".join(text.split())
+        if not normalised:
+            raise EditError(
+                "Catatannya kosong. Ketik isinya, <i>-</i> untuk mengosongkan, atau /cancel."
+            )
+        return normalised[:500]
     raise EditError(f"Field {field!r} tidak dikenal dan tidak bisa diubah di sini.")
 
 
@@ -106,9 +120,23 @@ async def edit_transaction_field(
         edit = await transactions_repo.update_transaction(
             session, transaction, editor=editor, category_id=category.id
         )
+    elif field == "account":
+        account = await find_account(session, household, raw_value, currency=transaction.currency)
+        edit = await transactions_repo.update_transaction(
+            session, transaction, editor=editor, account_id=account.id
+        )
+    elif field in ("merchant", "note") and raw_value.strip().lower() in CLEAR_WORDS:
+        edit = await transactions_repo.update_transaction(
+            session, transaction, editor=editor, clear=(field,)
+        )
     else:
         value = parse_field_value(field, raw_value, currency=transaction.currency)
-        column = {"amount": "amount_minor", "date": "occurred_at", "merchant": "merchant"}[field]
+        column = {
+            "amount": "amount_minor",
+            "date": "occurred_at",
+            "merchant": "merchant",
+            "note": "note",
+        }[field]
         edit = await transactions_repo.update_transaction(
             session, transaction, editor=editor, **{column: value}
         )
@@ -138,6 +166,36 @@ async def edit_transaction_field(
     )
 
 
+async def find_account(
+    session: AsyncSession, household: Household, raw: str, *, currency: str | None = None
+) -> Any:
+    """An account of this household by name: exact first, else a unique prefix/substring match."""
+    wanted = " ".join(raw.split()).lower()
+    accounts = await households_repo.list_accounts(session, household.id)
+    names = ", ".join(escape(account.name) for account in accounts) or "-"
+    if not wanted:
+        raise EditError(f"Nama akunnya kosong. Akun yang ada: {names}")
+    match = [a for a in accounts if a.name.lower() == wanted]
+    if not match:
+        match = [a for a in accounts if a.name.lower().startswith(wanted)]
+    if not match:
+        match = [a for a in accounts if wanted in a.name.lower()]
+    if not match:
+        raise EditError(
+            f"Akun <b>{escape(raw.strip())}</b> tidak ditemukan. Akun yang ada: {names}"
+        )
+    if len(match) > 1:
+        choices = ", ".join(escape(a.name) for a in match)
+        raise EditError(f"Nama akunnya kurang jelas, ada beberapa: {choices}")
+    account = match[0]
+    if currency is not None and account.currency != currency:
+        raise EditError(
+            f"Akun {escape(account.name)} memakai {account.currency}, "
+            f"sedangkan catatan ini {currency}."
+        )
+    return account
+
+
 def change_summary(before: TransactionView, after: TransactionView, field: str) -> str:
     if field == "amount":
         return (
@@ -148,7 +206,17 @@ def change_summary(before: TransactionView, after: TransactionView, field: str) 
         return f"{human_date(before.occurred_at)} → {human_date(after.occurred_at)}"
     if field == "merchant":
         return f"{before.merchant or '—'} → {after.merchant or '—'}"
+    if field == "note":
+        return f"{_clip(before.note)} → {_clip(after.note)}"
+    if field == "account":
+        return f"{escape(before.account_name)} → {escape(after.account_name)}"
     return f"{before.category_name} → {after.category_name}"
+
+
+def _clip(text: str | None, limit: int = 60) -> str:
+    if not text:
+        return "—"
+    return escape(text if len(text) <= limit else text[: limit - 1] + "…")
 
 
 def notification_text(
@@ -206,6 +274,10 @@ def _field_of(before: TransactionView, after: TransactionView) -> str:
         return "date"
     if before.merchant != after.merchant:
         return "merchant"
+    if before.note != after.note:
+        return "note"
+    if before.account_id != after.account_id:
+        return "account"
     return "category"
 
 
