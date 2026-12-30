@@ -13,6 +13,8 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **infra:** Bi-weekly scheduled backups instead of nightly
 - **finance-bot:** /laporan per category, with a button for each and a bar chart of stores
 - **finance-bot:** Name store-less entries by their note in the category report
+- **finance-bot:** Edit the note and the account of a saved entry
+- **android:** Pgweb, a read-only web UI for the database, behind an SSH tunnel
 
 
 ### Testing
