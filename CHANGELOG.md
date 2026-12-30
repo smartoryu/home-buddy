@@ -11,6 +11,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 
 ### Features
 - **infra:** Bi-weekly scheduled backups instead of nightly
+- **finance-bot:** /laporan per category, with a button for each and a bar chart of stores
 
 
 ### Testing
