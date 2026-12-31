@@ -15,6 +15,7 @@ All notable changes to Home Buddy. Generated from conventional commits by
 - **finance-bot:** Name store-less entries by their note in the category report
 - **finance-bot:** Edit the note and the account of a saved entry
 - **android:** Pgweb, a read-only web UI for the database, behind an SSH tunnel
+- **finance-bot:** Show the note under each entry in /riwayat
 
 
 ### Testing
