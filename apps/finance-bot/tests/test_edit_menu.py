@@ -140,22 +140,62 @@ async def test_account_menu_lists_same_currency_accounts_and_picking_one_moves_t
     assert tx.account_id == bca.id and "sudah tidak ada" in gone["text"]
 
 
-async def test_riwayat_shows_the_note_under_each_entry_that_has_one(
+async def test_riwayat_groups_by_day_then_category_and_lists_amount_and_note(
     session: AsyncSession, household: Household, owner: User
 ) -> None:
-    with_note = await _transaction(session, household, owner)
-    with_note.note = "untuk <arisan> " + "x" * 100
-    await _transaction(session, household, owner)  # no note: no extra line
+    account = await default_account(session, owner)
 
-    answers: list[str] = []
+    async def add(
+        day: int, hour: int, slug: str, amount: int, note: str | None, merchant: str | None
+    ):
+        category = await resolve(session, household.id, slug)
+        tx = await transactions_repo.create_transaction(
+            session,
+            household_id=household.id,
+            created_by=owner.id,
+            account_id=account.id,
+            category_id=category.id,
+            amount_minor=amount,
+            currency="IDR",
+            occurred_at=datetime(2026, 10, day, hour, 0, tzinfo=JAKARTA),
+            merchant=merchant,
+            source=TransactionSource.TEXT,
+        )
+        tx.note = note
+        return tx
+
+    await add(12, 9, "makan", 20_000, "sarapan <bubur>", "Bubur")
+    await add(12, 19, "makan", 45_000, "x" * 120, None)
+    await add(12, 12, "transport", 30_000, None, "Gojek")  # no note: the store stands in
+    await add(11, 8, "makan", 15_000, None, None)  # neither: just the amount
+    await session.flush()
+
+    answers: list[dict[str, Any]] = []
 
     class Msg:
-        async def answer(self, text: str, **_: Any) -> None:
-            answers.append(text)
+        async def answer(self, text: str, **kwargs: Any) -> None:
+            answers.append({"text": text, **kwargs})
 
     await handler.history(Msg(), session, household)  # type: ignore[arg-type]
+    text = answers[0]["text"]
+    lines = text.split("\n")
 
-    text = answers[0]
-    assert text.count("📝") == 1
-    assert "untuk &lt;arisan&gt;" in text and "…" in text  # escaped and shortened
-    assert "x" * 100 not in text
+    # newest day first, each day once, each category once per day
+    assert lines.index("<b>12 Okt 2026</b>") < lines.index("<b>11 Okt 2026</b>")
+    assert text.count("<b>12 Okt 2026</b>") == 1
+    day12 = text[text.index("<b>12 Okt 2026</b>") : text.index("<b>11 Okt 2026</b>")]
+    assert day12.count("Makan &amp; Minum") == 1 and day12.count("Transport") == 1
+    assert day12.index("Makan") < day12.index("Transport")  # the 19:00 meal is the day's newest
+
+    # items are amount + note, newest first; no member name, no category repeated per line
+    assert "  • Rp 45.000 · " + "x" * 79 + "…" in day12
+    assert day12.index("Rp 45.000") < day12.index("Rp 20.000")
+    assert "  • Rp 20.000 · sarapan &lt;bubur&gt;" in day12  # note wins over the store, escaped
+    assert "  • Rp 30.000 · Gojek" in day12  # store only when there is no note
+    assert "  • Rp 15.000" in text and "Rp 15.000 ·" not in text  # neither note nor store
+    assert "Ayu" not in text and "📝" not in text
+
+    # one button per entry, in the order they appear in the text
+    labels = [row[0].text for row in answers[0]["reply_markup"].inline_keyboard]
+    assert len(labels) == 4
+    assert [label.split(" ")[2] for label in labels] == ["45.000", "20.000", "30.000", "15.000"]

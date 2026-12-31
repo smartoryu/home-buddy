@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from html import escape
 from uuid import UUID
 
 from aiogram import Bot, F, Router
@@ -28,6 +29,7 @@ from hb_db.models import Draft, Household, Transaction, User
 from hb_db.repositories import drafts as drafts_repo
 from hb_db.repositories import households as households_repo
 from hb_db.repositories import transactions as transactions_repo
+from hb_db.repositories.views import TransactionView
 
 logger = logging.getLogger(__name__)
 router = Router(name="editing")
@@ -145,13 +147,15 @@ async def history(message: Message, session: AsyncSession, household: Household 
         await message.answer("Ketik /start dulu ya.")
         return
 
-    views = await transactions_repo.views_recent(session, household.id, limit=8)
+    views = await transactions_repo.views_recent(session, household.id, limit=10)
     if not views:
         await message.answer("Belum ada transaksi. Kirim foto struk atau tulis <i>kopi 25rb</i>.")
         return
 
     from aiogram.types import InlineKeyboardMarkup
 
+    groups = group_history(views, household.timezone)
+    ordered = [view for _, categories in groups for _, items in categories for view in items]
     rows = [
         [
             history_item(
@@ -160,17 +164,14 @@ async def history(message: Message, session: AsyncSession, household: Household 
                 f" · {view.merchant or view.category_name}",
             )
         ]
-        for view in views
+        for view in ordered  # same order as the text, so the buttons read top to bottom
     ]
-    lines = ["<b>Transaksi terakhir</b>", ""]
-    for view in views:
-        day = human_date(to_local(view.occurred_at, household.timezone))
-        lines.append(
-            f"{view.category_icon} {format_amount(view.amount_minor, view.currency)}"
-            f" · {view.merchant or view.category_name} · {day} · {view.member_name}"
-        )
-        if view.note:
-            lines.append(f"   📝 <i>{edits.clip_note(view.note)}</i>")
+    lines = ["<b>Transaksi terakhir</b>"]
+    for day, categories in groups:
+        lines += ["", f"<b>{day}</b>"]
+        for label, items in categories:
+            lines.append(label)
+            lines += [f"  • {history_item_text(view)}" for view in items]
     lines += ["", "<i>Ketuk salah satu untuk mengoreksi. Semua anggota boleh mengoreksi.</i>"]
     await message.answer("\n".join(lines), reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
 
@@ -416,6 +417,33 @@ async def edit_history(
 
 
 # --------------------------------------------------------------------------- helpers
+
+
+def group_history(
+    views: list[TransactionView], tz_name: str
+) -> list[tuple[str, list[tuple[str, list[TransactionView]]]]]:
+    """Newest day first; inside a day, categories in order of their newest entry.
+
+    Returns ``[(day label, [(category label, [entries newest first])])]``. Every entry stays in
+    exactly one group, so nothing is lost by grouping.
+    """
+    days: dict[object, dict[str, list[TransactionView]]] = {}
+    for view in sorted(views, key=lambda item: item.occurred_at, reverse=True):
+        day = to_local(view.occurred_at, tz_name).date()
+        label = f"{view.category_icon} {escape(view.category_name)}"
+        days.setdefault(day, {}).setdefault(label, []).append(view)
+    return [
+        (human_date(to_local(items[0].occurred_at, tz_name)), list(categories.items()))
+        for _, categories in days.items()
+        for items in [next(iter(categories.values()))]
+    ]
+
+
+def history_item_text(view: TransactionView) -> str:
+    """``Rp 45.000 · untuk arisan``: the amount and its note (the store when there is no note)."""
+    detail = view.note or view.merchant
+    amount = format_amount(view.amount_minor, view.currency)
+    return f"{amount} · {edits.clip_note(detail)}" if detail else amount
 
 
 def _outcome_text(outcome: edits.EditOutcome, *, field: str, household: Household) -> str:
