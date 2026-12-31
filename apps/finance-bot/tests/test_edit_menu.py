@@ -138,3 +138,24 @@ async def test_account_menu_lists_same_currency_accounts_and_picking_one_moves_t
         bot,  # type: ignore[arg-type]
     )
     assert tx.account_id == bca.id and "sudah tidak ada" in gone["text"]
+
+
+async def test_riwayat_shows_the_note_under_each_entry_that_has_one(
+    session: AsyncSession, household: Household, owner: User
+) -> None:
+    with_note = await _transaction(session, household, owner)
+    with_note.note = "untuk <arisan> " + "x" * 100
+    await _transaction(session, household, owner)  # no note: no extra line
+
+    answers: list[str] = []
+
+    class Msg:
+        async def answer(self, text: str, **_: Any) -> None:
+            answers.append(text)
+
+    await handler.history(Msg(), session, household)  # type: ignore[arg-type]
+
+    text = answers[0]
+    assert text.count("📝") == 1
+    assert "untuk &lt;arisan&gt;" in text and "…" in text  # escaped and shortened
+    assert "x" * 100 not in text

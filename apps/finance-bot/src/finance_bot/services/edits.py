@@ -213,6 +213,11 @@ def change_summary(before: TransactionView, after: TransactionView, field: str) 
     return f"{before.category_name} → {after.category_name}"
 
 
+def clip_note(text: str, limit: int = 80) -> str:
+    """A note shortened for a list line and escaped for HTML."""
+    return escape(text if len(text) <= limit else text[: limit - 1] + "…")
+
+
 def _clip(text: str | None, limit: int = 60) -> str:
     if not text:
         return "—"

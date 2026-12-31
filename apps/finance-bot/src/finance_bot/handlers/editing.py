@@ -169,6 +169,8 @@ async def history(message: Message, session: AsyncSession, household: Household 
             f"{view.category_icon} {format_amount(view.amount_minor, view.currency)}"
             f" · {view.merchant or view.category_name} · {day} · {view.member_name}"
         )
+        if view.note:
+            lines.append(f"   📝 <i>{edits.clip_note(view.note)}</i>")
     lines += ["", "<i>Ketuk salah satu untuk mengoreksi. Semua anggota boleh mengoreksi.</i>"]
     await message.answer("\n".join(lines), reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
 
